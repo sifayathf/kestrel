@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Kestrel Browser
+Comment=Minimalist, ultra-fast, low-RAM Rust web browser
+Exec=kestrel %U
+Terminal=false
+Type=Application
+Icon=kestrel
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;x-scheme-handler/kestrel;
+StartupNotify=true
+StartupWMClass=kestrel-browser

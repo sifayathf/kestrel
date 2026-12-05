@@ -1,0 +1,6 @@
+{
+  "name": "Kestrel Browser",
+  "description": "An ultra-fast, memory-safe web browser UX engineered on Rust with parallel layout, WebGPU compositing, split panes, and instant command navigation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

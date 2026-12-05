@@ -1,0 +1,627 @@
+import { COLOR_SCHEMES, OMNIBOX_BORDER_PRESETS } from '../../data/browserSeed';
+import {
+  ActiveTabGlowId,
+  ActiveTabGradientId,
+  BrowserSettings,
+  ColorSchemeId,
+  OmniboxBorderId,
+  ShieldLevel,
+  StartupBehavior,
+  PerformanceMode,
+  TabLayoutMode,
+  TabShape,
+  TabStripBottomLineMode,
+  ToolbarBorderMode,
+} from '../../types/browser';
+
+interface SettingsPageProps {
+  settings: BrowserSettings;
+  onUpdateSettings: (patch: Partial<BrowserSettings>) => void;
+  onImportFromChrome?: (importBookmarks: boolean, importHistory: boolean) => void;
+  importStatus?: string | null;
+}
+
+export function SettingsPage({
+  settings,
+  onUpdateSettings,
+  onImportFromChrome,
+  importStatus,
+}: SettingsPageProps) {
+  const handleSelectScheme = (id: ColorSchemeId) => {
+    const scheme = COLOR_SCHEMES.find((s) => s.id === id);
+    onUpdateSettings({
+      colorScheme: id,
+      theme: scheme?.mode || 'light',
+    });
+  };
+
+  return (
+    <div className="min-h-full bg-zinc-50 dark:bg-[#0E1116] text-zinc-900 dark:text-zinc-100">
+      <div className="max-w-3xl mx-auto px-6 py-10">
+        <header className="pb-6 border-b border-zinc-200 dark:border-zinc-800 mb-8">
+          <p className="text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
+            volt://settings
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
+            Browser Preferences
+          </h1>
+        </header>
+
+        <div className="space-y-8">
+          {/* Interface & Chrome */}
+          <section className="space-y-4">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Chrome Themes, Address Bar &amp; Tab Shapes
+            </h2>
+
+            <div className="bg-white dark:bg-[#141820] border border-zinc-200 dark:border-zinc-800 rounded-xl divide-y divide-zinc-200 dark:divide-zinc-800">
+              <div className="flex flex-col gap-3 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Color Scheme
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Deep plum-indigo Modern Dark, Chrome Dark, Slate Blue, Twilight, and 6 authentic Google Chrome light themes.
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {COLOR_SCHEMES.map((scheme) => (
+                    <button
+                      key={scheme.id}
+                      type="button"
+                      onClick={() => handleSelectScheme(scheme.id)}
+                      className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                        settings.colorScheme === scheme.id
+                          ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/15 text-zinc-900 dark:text-zinc-50'
+                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      <span
+                        className="w-3 h-3 rounded-full border border-zinc-300 dark:border-white/20 shrink-0"
+                        style={{
+                          background: `linear-gradient(135deg, ${scheme.trayHex} 50%, ${scheme.toolbarHex} 50%)`,
+                        }}
+                      />
+                      <span>{scheme.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Address Bar Border
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Customize the rounded address bar border color.
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {OMNIBOX_BORDER_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => onUpdateSettings({ omniboxBorder: preset.id as OmniboxBorderId })}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                        settings.omniboxBorder === preset.id
+                          ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/15 text-zinc-900 dark:text-zinc-50'
+                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: preset.swatchHex }}
+                      />
+                      <span>{preset.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Active Tab Line &amp; Glow
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Update the active tab highlight line and glow independently from the address bar.
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onUpdateSettings({ activeTabGlow: 'same' })}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                      (settings.activeTabGlow ?? 'same') === 'same'
+                        ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/15 text-zinc-900 dark:text-zinc-50'
+                        : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    <span>Match Address Bar</span>
+                  </button>
+                  {OMNIBOX_BORDER_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => onUpdateSettings({ activeTabGlow: preset.id as ActiveTabGlowId })}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                        settings.activeTabGlow === preset.id
+                          ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/15 text-zinc-900 dark:text-zinc-50'
+                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: preset.swatchHex }}
+                      />
+                      <span>{preset.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Tab Bar Bottom Accent Line
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Extend the active tab accent line across the full bottom of the tab bar (Edge/Chrome style), keep it under the active tab only, or hide it.
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg self-start shrink-0">
+                  {([
+                    { value: 'tab-only', label: 'Tab Only' },
+                    { value: 'full-width', label: 'Full Width' },
+                    { value: 'none', label: 'None' },
+                  ] as { value: TabStripBottomLineMode; label: string }[]).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => onUpdateSettings({ tabStripBottomLine: opt.value })}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                        (settings.tabStripBottomLine ?? 'tab-only') === opt.value
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Active Tab Gradient Color
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Apply a smooth gradient fill to the active browser tab.
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {([
+                    { id: 'none', label: 'Solid', bg: 'transparent' },
+                    { id: 'aurora', label: 'Aurora', bg: 'linear-gradient(90deg, #1e1b4b, #4c1d95, #064e3b)' },
+                    { id: 'ocean', label: 'Ocean', bg: 'linear-gradient(90deg, #0f172a, #0e7490)' },
+                    { id: 'sunset', label: 'Sunset', bg: 'linear-gradient(90deg, #4c0519, #9a3412)' },
+                    { id: 'emerald', label: 'Emerald', bg: 'linear-gradient(90deg, #022c22, #0f766e)' },
+                    { id: 'violet', label: 'Violet', bg: 'linear-gradient(90deg, #2e1065, #701a75)' },
+                    {
+                      id: 'custom',
+                      label: 'Custom Color Wheel',
+                      bg: `linear-gradient(90deg, ${settings.customGradientFrom || '#1e1b4b'}, ${settings.customGradientTo || '#0e7490'})`,
+                    },
+                  ] as { id: ActiveTabGradientId; label: string; bg: string }[]).map((grad) => (
+                    <button
+                      key={grad.id}
+                      type="button"
+                      onClick={() => onUpdateSettings({ activeTabGradient: grad.id })}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                        (settings.activeTabGradient ?? 'none') === grad.id
+                          ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/15 text-zinc-900 dark:text-zinc-50'
+                          : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      <span
+                        className="w-3 h-3 rounded-full border border-zinc-300 dark:border-white/20 shrink-0"
+                        style={{ background: grad.bg === 'transparent' ? 'var(--chrome-toolbar)' : grad.bg }}
+                      />
+                      <span>{grad.label}</span>
+                    </button>
+                  ))}
+                  {(settings.activeTabGradient ?? 'none') === 'custom' && (
+                    <div className="flex items-center gap-3 ml-1 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900">
+                      <label className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-300 cursor-pointer">
+                        <span>Start</span>
+                        <input
+                          type="color"
+                          value={settings.customGradientFrom || '#1e1b4b'}
+                          onChange={(e) => onUpdateSettings({ customGradientFrom: e.target.value })}
+                          className="w-6 h-5 rounded border-0 bg-transparent cursor-pointer"
+                        />
+                      </label>
+                      <label className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-300 cursor-pointer">
+                        <span>End</span>
+                        <input
+                          type="color"
+                          value={settings.customGradientTo || '#0e7490'}
+                          onChange={(e) => onUpdateSettings({ customGradientTo: e.target.value })}
+                          className="w-6 h-5 rounded border-0 bg-transparent cursor-pointer"
+                        />
+                      </label>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Tab Bar Shape
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Chrome Refresh curved tabs with tight overlap, slim 4px corners, tight vertical wave, classic Chrome v1 slanted wave, or squared tabs.
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg self-start shrink-0">
+                  {([
+                    { value: 'chrome-refresh', label: 'Chrome Refresh' },
+                    { value: 'chrome-slim', label: 'Chrome Slim' },
+                    { value: 'wave-vertical', label: 'Wave Vertical' },
+                    { value: 'wave-slant', label: 'Chrome Classic Slant' },
+                    { value: 'squared', label: 'Squared' },
+                  ] as { value: TabShape; label: string }[]).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => onUpdateSettings({ tabShape: opt.value })}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                        settings.tabShape === opt.value
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Tab Outline Borders
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Show crisp 1px contour borders around every tab or keep seamless flat fills.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.tabBorders}
+                  onClick={() => onUpdateSettings({ tabBorders: !settings.tabBorders })}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                    settings.tabBorders
+                      ? 'bg-[#1A73E8] text-white border-[#1A73E8] dark:bg-[#8AB4F8] dark:text-zinc-950 dark:border-[#8AB4F8]'
+                      : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'
+                  }`}
+                >
+                  {settings.tabBorders ? 'Enabled' : 'Seamless'}
+                </button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Header Top &amp; Bottom Border
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Keep one divider above or below the address bar header, show both, or hide them.
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg self-start shrink-0">
+                  {([
+                    { value: 'bottom', label: 'Bottom' },
+                    { value: 'top', label: 'Top' },
+                    { value: 'both', label: 'Both' },
+                    { value: 'none', label: 'None' },
+                  ] as { value: ToolbarBorderMode; label: string }[]).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => onUpdateSettings({ toolbarBorders: opt.value })}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                        settings.toolbarBorders === opt.value
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Show Bookmarks Bar
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Display the compact 24px bookmarks bar directly beneath the address bar.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.showBookmarkBar}
+                  onClick={() => onUpdateSettings({ showBookmarkBar: !settings.showBookmarkBar })}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                    settings.showBookmarkBar
+                      ? 'bg-[#1A73E8] text-white border-[#1A73E8] dark:bg-[#8AB4F8] dark:text-zinc-950 dark:border-[#8AB4F8]'
+                      : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'
+                  }`}
+                >
+                  {settings.showBookmarkBar ? 'Visible' : 'Hidden'}
+                </button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Tab Strip Orientation
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Switch between the compact top tab bar and a vertical workspace rail.
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg self-start shrink-0">
+                  {([
+                    { value: 'horizontal', label: 'Top Strip' },
+                    { value: 'vertical', label: 'Vertical Rail' },
+                  ] as { value: TabLayoutMode; label: string }[]).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => onUpdateSettings({ tabLayout: opt.value })}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                        settings.tabLayout === opt.value
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Engine & Privacy */}
+          <section className="space-y-4">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Rust Runtime &amp; Tracking Shield
+            </h2>
+
+            <div className="bg-white dark:bg-[#141820] border border-zinc-200 dark:border-zinc-800 rounded-xl divide-y divide-zinc-200 dark:divide-zinc-800">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Native Shield Blocking
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Zero-allocation Aho-Corasick filter executed before network dispatch.
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg self-start shrink-0">
+                  {([
+                    { value: 'strict', label: 'Strict' },
+                    { value: 'standard', label: 'Standard' },
+                    { value: 'off', label: 'Off' },
+                  ] as { value: ShieldLevel; label: string }[]).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => onUpdateSettings({ shieldLevel: opt.value })}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                        settings.shieldLevel === opt.value
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Memory &amp; Speed Profile
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Frugal mode hibernates idle tabs (~0.2–4 MB RAM). Performance mode keeps open tabs warm in memory for instant switching.
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg self-start shrink-0">
+                  {([
+                    { value: 'frugal', label: 'Frugal RAM' },
+                    { value: 'performance', label: 'Performance' },
+                  ] as { value: PerformanceMode; label: string }[]).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => onUpdateSettings({ performanceMode: opt.value })}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                        (settings.performanceMode ?? 'frugal') === opt.value
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    On Startup
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Choose whether to ask, restore your previous windows and tabs, or open a fresh Start Page.
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg self-start shrink-0">
+                  {([
+                    { value: 'ask', label: 'Ask Every Time' },
+                    { value: 'restore', label: 'Restore Session' },
+                    { value: 'fresh', label: 'Start Fresh' },
+                  ] as { value: StartupBehavior; label: string }[]).map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => onUpdateSettings({ startupBehavior: opt.value })}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                        (settings.startupBehavior ?? 'ask') === opt.value
+                          ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
+                          : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Automatic Tab Hibernation
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Serialize background DOM arenas after idle intervals to keep RAM flat.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.autoSuspendTabs}
+                  onClick={() => onUpdateSettings({ autoSuspendTabs: !settings.autoSuspendTabs })}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                    settings.autoSuspendTabs
+                      ? 'bg-[#1A73E8] text-white border-[#1A73E8] dark:bg-[#8AB4F8] dark:text-zinc-950 dark:border-[#8AB4F8]'
+                      : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'
+                  }`}
+                >
+                  {settings.autoSuspendTabs ? 'Enabled' : 'Disabled'}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    WebGPU Hardware Compositor
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Render display lists and SDF text glyphs directly via wgpu command queues.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={settings.webGpuAcceleration}
+                  onClick={() => onUpdateSettings({ webGpuAcceleration: !settings.webGpuAcceleration })}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+                    settings.webGpuAcceleration
+                      ? 'bg-[#1A73E8] text-white border-[#1A73E8] dark:bg-[#8AB4F8] dark:text-zinc-950 dark:border-[#8AB4F8]'
+                      : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'
+                  }`}
+                >
+                  {settings.webGpuAcceleration ? 'Active' : 'Software'}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          {/* Import from Google Chrome */}
+          {onImportFromChrome && (
+            <section className="space-y-4">
+              <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+                Import Bookmarks &amp; History
+              </h2>
+              <div className="bg-white dark:bg-[#141820] border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Import from Google Chrome
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Import your bookmarks (with folders) and recent browsing history from your local Chrome Default profile.
+                  </div>
+                  {importStatus && (
+                    <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-1.5 font-medium">
+                      {importStatus}
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onImportFromChrome(true, false)}
+                    className="px-3 py-1.5 text-xs font-medium rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                  >
+                    Bookmarks Only
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onImportFromChrome(false, true)}
+                    className="px-3 py-1.5 text-xs font-medium rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                  >
+                    History Only
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onImportFromChrome(true, true)}
+                    className="px-3.5 py-1.5 text-xs font-medium rounded-lg text-white bg-[#1A73E8] hover:bg-[#1557B0] dark:bg-[#8AB4F8] dark:text-zinc-950 dark:hover:bg-[#AECBFA] transition-colors"
+                  >
+                    Import All
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* Keyboard Shortcuts */}
+          <section className="space-y-4">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Keyboard Navigation
+            </h2>
+            <div className="bg-white dark:bg-[#141820] border border-zinc-200 dark:border-zinc-800 rounded-xl divide-y divide-zinc-200 dark:divide-zinc-800 text-xs">
+              {[
+                { label: 'Open Menu & Command Palette', keys: '⌘K / Ctrl+K' },
+                { label: 'Toggle Bookmarks Bar', keys: '⌘Shift+B / Ctrl+Shift+B' },
+                { label: 'Toggle Side-by-Side Split View', keys: '⌘\\ / Ctrl+\\' },
+                { label: 'Open New Tab', keys: 'Alt+T' },
+                { label: 'Open New Window', keys: 'Alt+N' },
+                { label: 'Toggle Sidebar Rail', keys: 'Alt+S' },
+                { label: 'Focus Omnibox', keys: '⌘L / Ctrl+L' },
+              ].map((row) => (
+                <div key={row.label} className="flex items-center justify-between px-4 py-3">
+                  <span className="text-zinc-700 dark:text-zinc-300">{row.label}</span>
+                  <kbd className="font-mono text-zinc-500 dark:text-zinc-400">{row.keys}</kbd>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

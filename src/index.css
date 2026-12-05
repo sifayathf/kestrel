@@ -1,0 +1,410 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto", "Noto Sans", system-ui, sans-serif;
+  --font-serif: "Lora", Georgia, Cambria, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Modern Dark (Default — Deep Plum Indigo) */
+:root,
+:root[data-volt-scheme="modern-dark"] {
+  --chrome-tray: #1b112e;
+  --chrome-tab-inactive: #23173b;
+  --chrome-tab-inactive-hover: #322252;
+  --chrome-tab-secondary: #291c44;
+  --chrome-toolbar: #2b2042;
+  --chrome-omnibox: #3a3054;
+  --chrome-omnibox-focus: #261c3c;
+  --chrome-border: #4b3b6e;
+  --chrome-tab-border: #5a4685;
+  --chrome-tab-active-border: #a78bfa;
+  --chrome-tab-active-glow: rgba(167, 139, 250, 0.55);
+  --chrome-omnibox-border: #78689e;
+  --chrome-omnibox-focus-border: #a78bfa;
+}
+
+/* Google Chrome Official Dark Mode */
+:root[data-volt-scheme="chrome-dark"] {
+  --chrome-tray: #1e1f22;
+  --chrome-tab-inactive: #27292d;
+  --chrome-tab-inactive-hover: #32353b;
+  --chrome-tab-secondary: #2f3136;
+  --chrome-toolbar: #35363a;
+  --chrome-omnibox: #202124;
+  --chrome-omnibox-focus: #202124;
+  --chrome-border: #51545a;
+  --chrome-tab-border: #60646c;
+  --chrome-tab-active-border: #8ab4f8;
+  --chrome-tab-active-glow: rgba(138, 180, 248, 0.45);
+  --chrome-omnibox-border: #5f6368;
+  --chrome-omnibox-focus-border: #8ab4f8;
+}
+
+/* Dark Slate Blue */
+:root[data-volt-scheme="slate"] {
+  --chrome-tray: #10151f;
+  --chrome-tab-inactive: #171e2b;
+  --chrome-tab-inactive-hover: #222c3e;
+  --chrome-tab-secondary: #1f2737;
+  --chrome-toolbar: #28303f;
+  --chrome-omnibox: #1b222e;
+  --chrome-omnibox-focus: #1f2736;
+  --chrome-border: #4b5b78;
+  --chrome-tab-border: #546687;
+  --chrome-tab-active-border: #669df6;
+  --chrome-tab-active-glow: rgba(102, 157, 246, 0.5);
+  --chrome-omnibox-border: #475773;
+  --chrome-omnibox-focus-border: #669df6;
+}
+
+/* Dark Twilight */
+:root[data-volt-scheme="twilight"] {
+  --chrome-tray: #181326;
+  --chrome-tab-inactive: #211a34;
+  --chrome-tab-inactive-hover: #2e2547;
+  --chrome-tab-secondary: #28203f;
+  --chrome-toolbar: #2d2442;
+  --chrome-omnibox: #201933;
+  --chrome-omnibox-focus: #251d3b;
+  --chrome-border: #584880;
+  --chrome-tab-border: #685596;
+  --chrome-tab-active-border: #c58af9;
+  --chrome-tab-active-glow: rgba(197, 138, 249, 0.55);
+  --chrome-omnibox-border: #5e4b87;
+  --chrome-omnibox-focus-border: #c58af9;
+}
+
+/* Google Chrome Ice Blue Light (Material Refresh) */
+:root[data-volt-scheme="chrome-light"] {
+  --chrome-tray: #dfe7f5;
+  --chrome-tab-inactive: #d4def0;
+  --chrome-tab-inactive-hover: #eaeff9;
+  --chrome-tab-secondary: #eef3fc;
+  --chrome-toolbar: #ffffff;
+  --chrome-omnibox: #edf1f8;
+  --chrome-omnibox-focus: #ffffff;
+  --chrome-border: #cdd6e6;
+  --chrome-tab-border: #8fa4c9;
+  --chrome-tab-active-border: #1a73e8;
+  --chrome-tab-active-glow: rgba(26, 115, 232, 0.28);
+  --chrome-omnibox-border: #9db7e6;
+  --chrome-omnibox-focus-border: #1a73e8;
+}
+
+/* Google Chrome Silver Classic Light */
+:root[data-volt-scheme="chrome-classic-light"] {
+  --chrome-tray: #d8dee9;
+  --chrome-tab-inactive: #e3e8f0;
+  --chrome-tab-inactive-hover: #f1f4f9;
+  --chrome-tab-secondary: #edf1f7;
+  --chrome-toolbar: #f7f9fc;
+  --chrome-omnibox: #ffffff;
+  --chrome-omnibox-focus: #ffffff;
+  --chrome-border: #c0c9d8;
+  --chrome-tab-border: #8d9bb3;
+  --chrome-tab-active-border: #4d90fe;
+  --chrome-tab-active-glow: rgba(77, 144, 254, 0.3);
+  --chrome-omnibox-border: #aebcd1;
+  --chrome-omnibox-focus-border: #4d90fe;
+}
+
+/* Google Chrome Mint Light */
+:root[data-volt-scheme="chrome-mint"] {
+  --chrome-tray: #d8ede5;
+  --chrome-tab-inactive: #cce5db;
+  --chrome-tab-inactive-hover: #e5f4ee;
+  --chrome-tab-secondary: #ebf6f1;
+  --chrome-toolbar: #ffffff;
+  --chrome-omnibox: #edf6f2;
+  --chrome-omnibox-focus: #ffffff;
+  --chrome-border: #bed9ce;
+  --chrome-tab-border: #7cb09c;
+  --chrome-tab-active-border: #188038;
+  --chrome-tab-active-glow: rgba(24, 128, 56, 0.28);
+  --chrome-omnibox-border: #8cc4ab;
+  --chrome-omnibox-focus-border: #188038;
+}
+
+/* Google Chrome Lavender Light */
+:root[data-volt-scheme="chrome-lavender"] {
+  --chrome-tray: #e5e0f7;
+  --chrome-tab-inactive: #dbd4f2;
+  --chrome-tab-inactive-hover: #efeaf9;
+  --chrome-tab-secondary: #f2eefb;
+  --chrome-toolbar: #ffffff;
+  --chrome-omnibox: #f1eef9;
+  --chrome-omnibox-focus: #ffffff;
+  --chrome-border: #cfc6eb;
+  --chrome-tab-border: #9c8cd1;
+  --chrome-tab-active-border: #7c4dff;
+  --chrome-tab-active-glow: rgba(124, 77, 255, 0.3);
+  --chrome-omnibox-border: #b3a2e6;
+  --chrome-omnibox-focus-border: #7c4dff;
+}
+
+/* Google Chrome Rose Light */
+:root[data-volt-scheme="chrome-rose"] {
+  --chrome-tray: #f6e2e6;
+  --chrome-tab-inactive: #eed5da;
+  --chrome-tab-inactive-hover: #faecef;
+  --chrome-tab-secondary: #fbf0f2;
+  --chrome-toolbar: #ffffff;
+  --chrome-omnibox: #f9eff1;
+  --chrome-omnibox-focus: #ffffff;
+  --chrome-border: #e3c3ca;
+  --chrome-tab-border: #bd8693;
+  --chrome-tab-active-border: #c5221f;
+  --chrome-tab-active-glow: rgba(197, 34, 31, 0.25);
+  --chrome-omnibox-border: #d8a5b0;
+  --chrome-omnibox-focus-border: #c5221f;
+}
+
+/* Google Chrome Warm Sand Light */
+:root[data-volt-scheme="chrome-sand"] {
+  --chrome-tray: #efece6;
+  --chrome-tab-inactive: #e5e0d8;
+  --chrome-tab-inactive-hover: #f5f3ee;
+  --chrome-tab-secondary: #f6f4f0;
+  --chrome-toolbar: #ffffff;
+  --chrome-omnibox: #f4f2ee;
+  --chrome-omnibox-focus: #ffffff;
+  --chrome-border: #d6cfc3;
+  --chrome-tab-border: #a39785;
+  --chrome-tab-active-border: #795548;
+  --chrome-tab-active-glow: rgba(121, 85, 72, 0.25);
+  --chrome-omnibox-border: #bfb6a7;
+  --chrome-omnibox-focus-border: #795548;
+}
+
+/* Customizable Address Bar Border Color Overrides */
+:root[data-omnibox-border="chrome-blue"] {
+  --chrome-omnibox-border: #7cacf8;
+  --chrome-omnibox-focus-border: #1a73e8;
+}
+:root.dark[data-omnibox-border="chrome-blue"] {
+  --chrome-omnibox-border: #5e86c9;
+  --chrome-omnibox-focus-border: #8ab4f8;
+}
+
+:root[data-omnibox-border="sky"] {
+  --chrome-omnibox-border: #38bdf8;
+  --chrome-omnibox-focus-border: #0284c7;
+}
+:root.dark[data-omnibox-border="sky"] {
+  --chrome-omnibox-border: #38bdf8;
+  --chrome-omnibox-focus-border: #7dd3fc;
+}
+
+:root[data-omnibox-border="neutral"] {
+  --chrome-omnibox-border: #a1a1aa;
+  --chrome-omnibox-focus-border: #52525b;
+}
+:root.dark[data-omnibox-border="neutral"] {
+  --chrome-omnibox-border: #52525b;
+  --chrome-omnibox-focus-border: #a1a1aa;
+}
+
+:root[data-omnibox-border="violet"] {
+  --chrome-omnibox-border: #a855f7;
+  --chrome-omnibox-focus-border: #7e22ce;
+}
+:root.dark[data-omnibox-border="violet"] {
+  --chrome-omnibox-border: #a855f7;
+  --chrome-omnibox-focus-border: #d8b4fe;
+}
+
+:root[data-omnibox-border="emerald"] {
+  --chrome-omnibox-border: #34d399;
+  --chrome-omnibox-focus-border: #059669;
+}
+:root.dark[data-omnibox-border="emerald"] {
+  --chrome-omnibox-border: #10b981;
+  --chrome-omnibox-focus-border: #6ee7b7;
+}
+
+/* Independent Active Tab Line & Glow Color Overrides */
+:root[data-tab-glow="chrome-blue"] {
+  --chrome-tab-active-border: #1a73e8;
+  --chrome-tab-active-glow: rgba(26, 115, 232, 0.35);
+}
+:root.dark[data-tab-glow="chrome-blue"] {
+  --chrome-tab-active-border: #8ab4f8;
+  --chrome-tab-active-glow: rgba(138, 180, 248, 0.55);
+}
+
+:root[data-tab-glow="sky"] {
+  --chrome-tab-active-border: #0284c7;
+  --chrome-tab-active-glow: rgba(2, 132, 199, 0.35);
+}
+:root.dark[data-tab-glow="sky"] {
+  --chrome-tab-active-border: #38bdf8;
+  --chrome-tab-active-glow: rgba(56, 189, 248, 0.55);
+}
+
+:root[data-tab-glow="neutral"] {
+  --chrome-tab-active-border: #71717a;
+  --chrome-tab-active-glow: rgba(113, 113, 122, 0.25);
+}
+:root.dark[data-tab-glow="neutral"] {
+  --chrome-tab-active-border: #a1a1aa;
+  --chrome-tab-active-glow: rgba(161, 161, 170, 0.35);
+}
+
+:root[data-tab-glow="violet"] {
+  --chrome-tab-active-border: #9333ea;
+  --chrome-tab-active-glow: rgba(147, 51, 234, 0.38);
+}
+:root.dark[data-tab-glow="violet"] {
+  --chrome-tab-active-border: #c084fc;
+  --chrome-tab-active-glow: rgba(192, 132, 252, 0.6);
+}
+
+:root[data-tab-glow="emerald"] {
+  --chrome-tab-active-border: #059669;
+  --chrome-tab-active-glow: rgba(5, 150, 105, 0.35);
+}
+:root.dark[data-tab-glow="emerald"] {
+  --chrome-tab-active-border: #34d399;
+  --chrome-tab-active-glow: rgba(52, 211, 153, 0.55);
+}
+
+/* Active Tab Gradient Presets (Rich dark gradients for light themes; vibrant gradients for dark themes) */
+:root[data-tab-gradient="aurora"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #1e1b4b 0%, #4c1d95 50%, #064e3b 100%);
+  --chrome-tab-active-cap-left: #1e1b4b;
+  --chrome-tab-active-cap-right: #064e3b;
+}
+:root.dark[data-tab-gradient="aurora"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #312e81 0%, #6d28d9 50%, #047857 100%);
+  --chrome-tab-active-cap-left: #312e81;
+  --chrome-tab-active-cap-right: #047857;
+}
+
+:root[data-tab-gradient="ocean"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #0f172a 0%, #0e7490 100%);
+  --chrome-tab-active-cap-left: #0f172a;
+  --chrome-tab-active-cap-right: #0e7490;
+}
+:root.dark[data-tab-gradient="ocean"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #1e3a8a 0%, #0284c7 100%);
+  --chrome-tab-active-cap-left: #1e3a8a;
+  --chrome-tab-active-cap-right: #0284c7;
+}
+
+:root[data-tab-gradient="sunset"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #4c0519 0%, #9a3412 100%);
+  --chrome-tab-active-cap-left: #4c0519;
+  --chrome-tab-active-cap-right: #9a3412;
+}
+:root.dark[data-tab-gradient="sunset"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #881337 0%, #c2410c 100%);
+  --chrome-tab-active-cap-left: #881337;
+  --chrome-tab-active-cap-right: #c2410c;
+}
+
+:root[data-tab-gradient="emerald"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #022c22 0%, #0f766e 100%);
+  --chrome-tab-active-cap-left: #022c22;
+  --chrome-tab-active-cap-right: #0f766e;
+}
+:root.dark[data-tab-gradient="emerald"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #064e3b 0%, #0d9488 100%);
+  --chrome-tab-active-cap-left: #064e3b;
+  --chrome-tab-active-cap-right: #0d9488;
+}
+
+:root[data-tab-gradient="violet"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #2e1065 0%, #701a75 100%);
+  --chrome-tab-active-cap-left: #2e1065;
+  --chrome-tab-active-cap-right: #701a75;
+}
+:root.dark[data-tab-gradient="violet"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #4c1d95 0%, #a21caf 100%);
+  --chrome-tab-active-cap-left: #4c1d95;
+  --chrome-tab-active-cap-right: #a21caf;
+}
+
+/* Chrome-authentic Tab Hover & State Colors */
+.volt-tab-active {
+  filter: drop-shadow(0 -1px 4px var(--chrome-tab-active-glow));
+}
+.volt-tab-active .volt-tab-fill {
+  background: var(--chrome-tab-active-bg, var(--chrome-toolbar));
+}
+.volt-tab-active .volt-tab-cap {
+  fill: var(--chrome-tab-active-cap-left, var(--chrome-toolbar));
+}
+.volt-tab-active .volt-tab-cap-right {
+  fill: var(--chrome-tab-active-cap-right, var(--chrome-toolbar));
+}
+
+.volt-tab-secondary .volt-tab-fill {
+  background-color: var(--chrome-tab-secondary);
+}
+.volt-tab-secondary .volt-tab-cap {
+  fill: var(--chrome-tab-secondary);
+}
+
+.volt-tab-inactive .volt-tab-fill {
+  background-color: var(--chrome-tab-inactive);
+}
+.volt-tab-inactive .volt-tab-cap {
+  fill: var(--chrome-tab-inactive);
+}
+.volt-tab-inactive:hover .volt-tab-fill {
+  background-color: var(--chrome-tab-inactive-hover);
+}
+.volt-tab-inactive:hover .volt-tab-cap {
+  fill: var(--chrome-tab-inactive-hover);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: rgba(113, 113, 122, 0.25);
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(113, 113, 122, 0.45);
+  }
+}
+
+@keyframes volt-sweep {
+  0% {
+    transform: translateX(-100%) scaleX(0.35);
+    opacity: 0.9;
+  }
+  55% {
+    transform: translateX(35%) scaleX(0.75);
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(100%) scaleX(0.25);
+    opacity: 0;
+  }
+}
+
+.animate-volt-sweep {
+  animation: volt-sweep 160ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-volt-sweep {
+    animation: none;
+  }
+}
