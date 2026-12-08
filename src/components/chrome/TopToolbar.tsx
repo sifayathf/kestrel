@@ -16,12 +16,14 @@ import {
   SlidersHorizontal,
   Star,
   X,
+  ZoomIn,
 } from 'lucide-react';
+import { SEARCH_ENGINES } from '../../data/browserSeed';
 import { sendToHost, ViewportRect } from '../../lib/kestrelBridge';
 import { BookmarkItem, BrowserSettings, BrowserTab, DownloadItem, HistoryEntry, ShieldLevel } from '../../types/browser';
 import { FaviconIcon } from '../FaviconIcon';
 import { CommandPalette } from './CommandPalette';
-import { AppearancePopover, BookmarkPopover, DownloadsPopover, ShieldPopover } from './Popovers';
+import { AppearancePopover, BookmarkPopover, DownloadsPopover, ShieldPopover, ZoomPopover } from './Popovers';
 
 interface TopToolbarProps {
   focusedTab: BrowserTab;
@@ -58,6 +60,11 @@ interface TopToolbarProps {
   onExpandSidebar: () => void;
   onChangeShieldLevel: (level: ShieldLevel) => void;
   onClearDownloads: () => void;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onResetZoom: () => void;
+  onToggleFullscreen: () => void;
+  onOpenFind: () => void;
   onTriggerSampleDownload: () => void;
   onUpdateSettings: (patch: Partial<BrowserSettings>) => void;
   onOverlayChange?: (open: boolean, rect: ViewportRect | null) => void;
@@ -140,6 +147,11 @@ export function TopToolbar({
   onExpandSidebar,
   onChangeShieldLevel,
   onClearDownloads,
+  onZoomIn,
+  onZoomOut,
+  onResetZoom,
+  onToggleFullscreen,
+  onOpenFind,
   onTriggerSampleDownload,
   onUpdateSettings,
   onOverlayChange,
@@ -155,12 +167,14 @@ export function TopToolbar({
   const [showDownloads, setShowDownloads] = useState(false);
   const [showAppearance, setShowAppearance] = useState(false);
   const [showBookmarkPopover, setShowBookmarkPopover] = useState(false);
+  const [showZoomPopover, setShowZoomPopover] = useState(false);
   const [menuRect, setMenuRect] = useState<ViewportRect | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const shieldContainerRef = useRef<HTMLDivElement>(null);
   const downloadsContainerRef = useRef<HTMLDivElement>(null);
   const appearanceContainerRef = useRef<HTMLDivElement>(null);
   const bookmarkContainerRef = useRef<HTMLDivElement>(null);
+  const zoomContainerRef = useRef<HTMLDivElement>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
   const suggestionsRef = useRef<HTMLDivElement>(null);
 
@@ -172,13 +186,20 @@ export function TopToolbar({
 
   useEffect(() => {
     if (focusOmniboxTrigger > 0) {
+      const isBlankNewTab =
+        focusedTab.url === 'volt://newtab' || focusedTab.url === 'kestrel://newtab';
+      if (isBlankNewTab) {
+        setAddressInput('');
+      }
       setOmniboxFocused(true);
       setTimeout(() => {
         inputRef.current?.focus();
-        inputRef.current?.select();
+        if (!isBlankNewTab) {
+          inputRef.current?.select();
+        }
       }, 0);
     }
-  }, [focusOmniboxTrigger]);
+  }, [focusOmniboxTrigger, focusedTab.url]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -193,6 +214,9 @@ export function TopToolbar({
       }
       if (bookmarkContainerRef.current && !bookmarkContainerRef.current.contains(e.target as Node)) {
         setShowBookmarkPopover(false);
+      }
+      if (zoomContainerRef.current && !zoomContainerRef.current.contains(e.target as Node)) {
+        setShowZoomPopover(false);
       }
       if (commandOpen && menuContainerRef.current && !menuContainerRef.current.contains(e.target as Node)) {
         onCloseCommandPalette();
@@ -216,10 +240,18 @@ export function TopToolbar({
 
     if (raw.startsWith('kestrel://') || raw.startsWith('volt://') || /^https?:\/\//i.test(raw)) {
       onNavigateUrl(raw);
-    } else if (raw.includes('.') && !raw.includes(' ')) {
-      onNavigateUrl(`https://${raw}`);
+    } else if (
+      (raw.includes('.') && !raw.includes(' ')) ||
+      /^localhost(:\d+)?(\/|$)/i.test(raw)
+    ) {
+      onNavigateUrl(raw.startsWith('localhost') ? `http://${raw}` : `https://${raw}`);
     } else {
-      onNavigateUrl(`volt://search?q=${encodeURIComponent(raw)}`);
+      const engine = SEARCH_ENGINES.find((s) => s.id === (settings.searchEngine ?? 'None'));
+      if (engine?.urlTemplate) {
+        onNavigateUrl(engine.urlTemplate.replace('{q}', encodeURIComponent(raw)));
+      } else {
+        onNavigateUrl(`volt://search?q=${encodeURIComponent(raw)}`);
+      }
     }
     setOmniboxFocused(false);
     inputRef.current?.blur();
@@ -263,7 +295,7 @@ export function TopToolbar({
 
   const hasSuggestions = omniboxFocused && suggestions.length > 0;
   useEffect(() => {
-    const anyOpen = showShield || showDownloads || showAppearance || showBookmarkPopover || commandOpen || hasSuggestions;
+    const anyOpen = showShield || showDownloads || showAppearance || showBookmarkPopover || showZoomPopover || commandOpen || hasSuggestions;
     if (!anyOpen) {
       onOverlayChange?.(false, null);
       return;
@@ -280,6 +312,7 @@ export function TopToolbar({
       else if (showDownloads) targetEl = downloadsContainerRef.current?.querySelector(':scope > div:last-child') ?? null;
       else if (showAppearance) targetEl = appearanceContainerRef.current?.querySelector(':scope > div:last-child') ?? null;
       else if (showBookmarkPopover) targetEl = bookmarkContainerRef.current?.querySelector(':scope > div:last-child') ?? null;
+      else if (showZoomPopover) targetEl = zoomContainerRef.current?.querySelector(':scope > div:last-child') ?? null;
       if (targetEl) {
         const r = targetEl.getBoundingClientRect();
         onOverlayChange?.(true, { x: r.left, y: r.top, width: r.width, height: r.height });
@@ -288,7 +321,7 @@ export function TopToolbar({
       }
     });
     return () => cancelAnimationFrame(raf);
-  }, [showShield, showDownloads, showAppearance, showBookmarkPopover, commandOpen, hasSuggestions, menuRect, onOverlayChange]);
+  }, [showShield, showDownloads, showAppearance, showBookmarkPopover, showZoomPopover, commandOpen, hasSuggestions, menuRect, onOverlayChange]);
 
   const showBottomBorder =
     !settings.showBookmarkBar &&
@@ -472,8 +505,39 @@ export function TopToolbar({
             </button>
           )}
 
-          {/* Right In-Bar Reader & Bookmark Controls */}
+          {/* Right In-Bar Zoom, Reader & Bookmark Controls */}
           <div className="flex items-center gap-0.5 shrink-0">
+            {Math.round((focusedTab.zoomLevel ?? 1) * 100) !== 100 && (
+              <div ref={zoomContainerRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowZoomPopover((v) => !v);
+                    setShowShield(false);
+                    setShowDownloads(false);
+                    setShowAppearance(false);
+                    setShowBookmarkPopover(false);
+                    onCloseCommandPalette();
+                  }}
+                  title={`Page zoom (${Math.round((focusedTab.zoomLevel ?? 1) * 100)}%)`}
+                  aria-label="Page zoom"
+                  className="h-5 px-1.5 flex items-center gap-1 rounded-full text-[11px] font-mono tabular-nums text-[#1A73E8] dark:text-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/15 hover:bg-[#1A73E8]/20 dark:hover:bg-[#8AB4F8]/25 transition-colors"
+                >
+                  <ZoomIn className="w-3 h-3" />
+                  <span>{Math.round((focusedTab.zoomLevel ?? 1) * 100)}%</span>
+                </button>
+                {showZoomPopover && (
+                  <ZoomPopover
+                    zoomLevel={focusedTab.zoomLevel ?? 1}
+                    onZoomIn={onZoomIn}
+                    onZoomOut={onZoomOut}
+                    onResetZoom={onResetZoom}
+                    onClose={() => setShowZoomPopover(false)}
+                  />
+                )}
+              </div>
+            )}
+
             <button
               type="button"
               onClick={onToggleReaderMode}
@@ -683,6 +747,12 @@ export function TopToolbar({
             onToggleSplitView={onToggleSplitView}
             onToggleReaderMode={onToggleReaderMode}
             onToggleSidebar={onToggleSidebar}
+            zoomLevel={focusedTab.zoomLevel ?? 1}
+            onZoomIn={onZoomIn}
+            onZoomOut={onZoomOut}
+            onResetZoom={onResetZoom}
+            onToggleFullscreen={onToggleFullscreen}
+            onOpenFind={onOpenFind}
             onToggleBookmarkBar={onToggleBookmarkBar}
             onToggleBookmark={onToggleBookmark}
             onToggleTheme={onToggleTheme}

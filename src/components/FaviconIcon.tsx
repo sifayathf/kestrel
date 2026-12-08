@@ -15,9 +15,16 @@ function resolveFaviconSrc(url?: string, faviconUrl?: string): string | null {
   if (!url) return null;
   if (url.startsWith('http://') || url.startsWith('https://')) {
     try {
-      const host = new URL(url).hostname;
-      if (host) {
-        return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=32`;
+      const parsed = new URL(url);
+      const host = parsed.hostname.toLowerCase();
+      if (
+        host === 'mail.google.com' ||
+        (host === 'accounts.google.com' && url.toLowerCase().includes('mail.google.com'))
+      ) {
+        return 'https://ssl.gstatic.com/ui/v1/icons/mail/rfr/gmail.ico';
+      }
+      if (parsed.origin) {
+        return `https://www.google.com/s2/favicons?domain_url=${encodeURIComponent(parsed.origin)}&sz=32`;
       }
     } catch {
       return null;

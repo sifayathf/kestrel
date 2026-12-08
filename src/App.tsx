@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RotateCcw, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, RotateCcw, Search, X } from 'lucide-react';
 import { BookmarkBar } from './components/chrome/BookmarkBar';
 import { SidebarTabs } from './components/chrome/SidebarTabs';
 import { TopTabStrip } from './components/chrome/TopTabStrip';
@@ -19,6 +19,7 @@ import {
   BOOKMARKS,
   DEFAULT_SETTINGS,
   DISPATCH_ARTICLES,
+  INACTIVE_TAB_GRADIENTS,
   INITIAL_DOWNLOADS,
   INITIAL_HISTORY,
   INITIAL_TABS,
@@ -33,6 +34,20 @@ import {
   ShieldLevel,
   WorkspaceId,
 } from './types/browser';
+
+const ZOOM_STEPS = [
+  0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0,
+];
+
+function stepZoom(current: number, direction: 'in' | 'out'): number {
+  if (direction === 'in') {
+    return ZOOM_STEPS.find((z) => z > current + 0.005) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
+  }
+  for (let i = ZOOM_STEPS.length - 1; i >= 0; i -= 1) {
+    if (ZOOM_STEPS[i] < current - 0.005) return ZOOM_STEPS[i];
+  }
+  return ZOOM_STEPS[0];
+}
 
 function resolvePageMetadata(url: string): {
   title: string;
@@ -200,6 +215,7 @@ export default function App() {
     activeWindowIndex: number;
   } | null>(null);
   const [rememberStartupChoice, setRememberStartupChoice] = useState(false);
+  const [launchMode, setLaunchMode] = useState<'normal' | 'new-window' | 'incognito'>('normal');
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const hydratedRef = useRef(false);
   const handleNewTabRef = useRef<(initialUrl?: string) => void>(() => {});
@@ -235,9 +251,13 @@ export default function App() {
     const gradId = settings.activeTabGradient ?? 'none';
     root.setAttribute('data-tab-gradient', gradId);
     if (gradId === 'custom') {
-      const from = settings.customGradientFrom || '#1e1b4b';
-      const to = settings.customGradientTo || '#0e7490';
-      root.style.setProperty('--chrome-tab-active-bg', `linear-gradient(90deg, ${from} 0%, ${to} 100%)`);
+      const from = settings.customGradientFrom || '#7c5cff';
+      const mid = settings.customGradientMid;
+      const to = settings.customGradientTo || '#ec4899';
+      const bg = mid
+        ? `linear-gradient(90deg, ${from} 0%, ${mid} 50%, ${to} 100%)`
+        : `linear-gradient(90deg, ${from} 0%, ${to} 100%)`;
+      root.style.setProperty('--chrome-tab-active-bg', bg);
       root.style.setProperty('--chrome-tab-active-cap-left', from);
       root.style.setProperty('--chrome-tab-active-cap-right', to);
     } else {
@@ -245,6 +265,48 @@ export default function App() {
       root.style.removeProperty('--chrome-tab-active-cap-left');
       root.style.removeProperty('--chrome-tab-active-cap-right');
     }
+    const inactiveGradId = settings.inactiveTabGradient ?? 'none';
+    const inactiveGradPreset = INACTIVE_TAB_GRADIENTS.find((g) => g.id === inactiveGradId);
+    const inactiveStyle = settings.inactiveTabStyle ?? 'theme';
+    root.setAttribute('data-inactive-tab', inactiveGradId !== 'none' ? 'custom-grad' : inactiveStyle);
+    if (inactiveGradId === 'custom') {
+      const from = settings.customInactiveGradientFrom || (settings.theme === 'dark' ? '#2e1b4b' : '#ede9fe');
+      const mid = settings.customInactiveGradientMid || (settings.theme === 'dark' ? '#1e293b' : '#e0f2fe');
+      const to = settings.customInactiveGradientTo || (settings.theme === 'dark' ? '#312e81' : '#fce7f3');
+      const bg = `linear-gradient(90deg, ${from} 0%, ${mid} 50%, ${to} 100%)`;
+      root.style.setProperty('--chrome-tab-inactive-bg', bg);
+      root.style.setProperty('--chrome-tab-inactive-bg-hover', bg);
+      root.style.setProperty('--chrome-tab-inactive', from);
+      root.style.setProperty('--chrome-tab-inactive-hover', from);
+      root.style.setProperty('--chrome-tab-inactive-cap-right', to);
+    } else if (inactiveGradPreset) {
+      root.style.setProperty('--chrome-tab-inactive-bg', inactiveGradPreset.bg);
+      root.style.setProperty('--chrome-tab-inactive-bg-hover', inactiveGradPreset.bg);
+      root.style.setProperty('--chrome-tab-inactive', inactiveGradPreset.solidHex);
+      root.style.setProperty('--chrome-tab-inactive-hover', inactiveGradPreset.solidHex);
+      root.style.setProperty('--chrome-tab-inactive-cap-right', inactiveGradPreset.endHex);
+    } else if (inactiveStyle === 'custom') {
+      const c = settings.customInactiveTabColor || (settings.theme === 'dark' ? '#2c2345' : '#e6e0fb');
+      root.style.removeProperty('--chrome-tab-inactive-bg');
+      root.style.removeProperty('--chrome-tab-inactive-bg-hover');
+      root.style.setProperty('--chrome-tab-inactive', c);
+      root.style.setProperty('--chrome-tab-inactive-hover', c);
+      root.style.setProperty('--chrome-tab-inactive-cap-right', c);
+    } else {
+      root.style.removeProperty('--chrome-tab-inactive-bg');
+      root.style.removeProperty('--chrome-tab-inactive-bg-hover');
+      root.style.removeProperty('--chrome-tab-inactive');
+      root.style.removeProperty('--chrome-tab-inactive-hover');
+      root.style.removeProperty('--chrome-tab-inactive-cap-right');
+    }
+    root.style.setProperty(
+      '--chrome-tab-active-opacity',
+      String(settings.activeTabOpacity ?? 1),
+    );
+    root.style.setProperty(
+      '--chrome-tab-inactive-opacity',
+      String(settings.inactiveTabOpacity ?? 1),
+    );
     if (settings.theme === 'dark') {
       root.classList.add('dark');
     } else {
@@ -256,14 +318,41 @@ export default function App() {
     settings.omniboxBorder,
     settings.activeTabGlow,
     settings.activeTabGradient,
+    settings.activeTabOpacity,
     settings.customGradientFrom,
+    settings.customGradientMid,
     settings.customGradientTo,
+    settings.inactiveTabStyle,
+    settings.inactiveTabGradient,
+    settings.inactiveTabOpacity,
+    settings.customInactiveTabColor,
+    settings.customInactiveGradientFrom,
+    settings.customInactiveGradientMid,
+    settings.customInactiveGradientTo,
   ]);
 
   const triggerLoadSweep = useCallback(() => {
     setIsNavigating(true);
     setTimeout(() => setIsNavigating(false), 180);
   }, []);
+
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [findMatchInfo, setFindMatchInfo] = useState<{ current: number; total: number } | null>(null);
+  const findInputRef = useRef<HTMLInputElement>(null);
+  const internalFindStateRef = useRef<{ q: string; idx: number }>({ q: '', idx: 0 });
+  const skipHistoryPushRef = useRef<Record<string, string>>({});
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    tabId: string;
+    linkUrl: string | null;
+    linkText: string | null;
+    imgUrl: string | null;
+    selection: string | null;
+  } | null>(null);
+  const [contextMenuOverlayRect, setContextMenuOverlayRect] = useState<ViewportRect | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
 
   const recordHistory = useCallback(
     (url: string, title: string, faviconKind: BrowserTab['faviconKind']) => {
@@ -290,6 +379,133 @@ export default function App() {
   const secondaryTab = secondaryTabId ? tabs.find((t) => t.id === secondaryTabId) || null : null;
   const focusedTab =
     focusedPane === 'secondary' && secondaryTab ? secondaryTab : primaryTab;
+
+  const handleSetTabZoom = useCallback(
+    (tabId: string, nextZoom: number) => {
+      const clamped = Math.max(0.25, Math.min(3.0, Math.round(nextZoom * 100) / 100));
+      setWindows((prev) =>
+        prev.map((w) => ({
+          ...w,
+          tabs: w.tabs.map((t) => (t.id === tabId ? { ...t, zoomLevel: clamped } : t)),
+        })),
+      );
+      if (isNativeHost()) {
+        sendToHost({ type: 'setTabZoom', tabId, zoom: clamped });
+      }
+    },
+    [],
+  );
+
+  const handleZoomIn = useCallback(() => {
+    const cur = focusedTab.zoomLevel ?? 1.0;
+    handleSetTabZoom(focusedTab.id, stepZoom(cur, 'in'));
+  }, [focusedTab.id, focusedTab.zoomLevel, handleSetTabZoom]);
+
+  const handleZoomOut = useCallback(() => {
+    const cur = focusedTab.zoomLevel ?? 1.0;
+    handleSetTabZoom(focusedTab.id, stepZoom(cur, 'out'));
+  }, [focusedTab.id, focusedTab.zoomLevel, handleSetTabZoom]);
+
+  const handleResetZoom = useCallback(() => {
+    handleSetTabZoom(focusedTab.id, 1.0);
+  }, [focusedTab.id, handleSetTabZoom]);
+
+  const handleToggleFullscreen = useCallback(() => {
+    if (isNativeHost()) {
+      sendToHost({ type: 'windowAction', action: 'toggle_fullscreen' });
+      return;
+    }
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.();
+    } else {
+      void document.documentElement.requestFullscreen?.();
+    }
+  }, []);
+
+  const handleOpenFind = useCallback(() => {
+    setFindOpen(true);
+    setTimeout(() => {
+      findInputRef.current?.focus();
+      findInputRef.current?.select();
+    }, 0);
+  }, []);
+
+  const findTimerRef = useRef<number | null>(null);
+
+  const runFind = useCallback(
+    (query: string, forward: boolean, stepDelta = 1) => {
+      if (!query) {
+        setFindMatchInfo(null);
+        const cssHl = (window as unknown as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights;
+        cssHl?.delete('kestrel-find-all');
+        cssHl?.delete('kestrel-find-active');
+        internalFindStateRef.current = { q: '', idx: 0 };
+        return;
+      }
+      if (isNativeHost() && !isInternalUrl(focusedTab.url)) {
+        sendToHost({ type: 'findInPage', tabId: focusedTab.id, query, forward, step: stepDelta });
+        return;
+      }
+      const root = splitContainerRef.current;
+      const cssHl = (window as unknown as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights;
+      const HighlightCtor = (window as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
+      if (!root || !cssHl || !HighlightCtor) return;
+
+      const lower = query.toLowerCase();
+      const ranges: Range[] = [];
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let node: Node | null;
+      while ((node = walker.nextNode())) {
+        const p = node.parentElement;
+        if (!p) continue;
+        const tag = p.tagName;
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEXTAREA' || tag === 'INPUT') {
+          continue;
+        }
+        const txt = node.nodeValue || '';
+        const txtLower = txt.toLowerCase();
+        let pos = 0;
+        while ((pos = txtLower.indexOf(lower, pos)) !== -1) {
+          const r = document.createRange();
+          r.setStart(node, pos);
+          r.setEnd(node, pos + query.length);
+          ranges.push(r);
+          pos += query.length;
+          if (ranges.length >= 2000) break;
+        }
+        if (ranges.length >= 2000) break;
+      }
+
+      let idx = 0;
+      if (ranges.length > 0) {
+        if (internalFindStateRef.current.q === lower && stepDelta !== 0) {
+          idx = (internalFindStateRef.current.idx + stepDelta + ranges.length) % ranges.length;
+        }
+        cssHl.set('kestrel-find-all', new HighlightCtor(...ranges));
+        cssHl.set('kestrel-find-active', new HighlightCtor(ranges[idx]));
+        ranges[idx].startContainer.parentElement?.scrollIntoView({ block: 'center', behavior: 'instant' });
+      } else {
+        cssHl.delete('kestrel-find-all');
+        cssHl.delete('kestrel-find-active');
+      }
+      internalFindStateRef.current = { q: lower, idx };
+      setFindMatchInfo({ current: ranges.length > 0 ? idx + 1 : 0, total: ranges.length });
+    },
+    [focusedTab.id, focusedTab.url],
+  );
+
+  const closeFind = useCallback(() => {
+    setFindOpen(false);
+    setFindMatchInfo(null);
+    internalFindStateRef.current = { q: '', idx: 0 };
+    if (isNativeHost() && !isInternalUrl(focusedTab.url)) {
+      sendToHost({ type: 'findInPage', tabId: focusedTab.id, query: '', forward: true, clear: true });
+    } else {
+      const cssHl = (window as unknown as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights;
+      cssHl?.delete('kestrel-find-all');
+      cssHl?.delete('kestrel-find-active');
+    }
+  }, [focusedTab.id, focusedTab.url]);
 
   const updateSettings = useCallback((patch: Partial<BrowserSettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
@@ -411,6 +627,9 @@ export default function App() {
         };
       });
       triggerLoadSweep();
+      if (url === 'volt://newtab' || url === 'kestrel://newtab') {
+        setFocusOmniboxTrigger((n) => n + 1);
+      }
     },
     [recordHistory, triggerLoadSweep, updateActiveWindow],
   );
@@ -455,8 +674,20 @@ export default function App() {
     [windows.length, lastActiveWindowMode, triggerLoadSweep],
   );
 
-  const handleNewWindow = useCallback(() => createWindowSession(false), [createWindowSession]);
-  const handleNewIncognitoWindow = useCallback(() => createWindowSession(true), [createWindowSession]);
+  const handleNewWindow = useCallback(() => {
+    if (isNativeHost()) {
+      sendToHost({ type: 'openNewWindow', incognito: false });
+      return;
+    }
+    createWindowSession(false);
+  }, [createWindowSession]);
+  const handleNewIncognitoWindow = useCallback(() => {
+    if (isNativeHost()) {
+      sendToHost({ type: 'openNewWindow', incognito: true });
+      return;
+    }
+    createWindowSession(true);
+  }, [createWindowSession]);
 
   const handleCycleWindow = useCallback(() => {
     if (windows.length <= 1) return;
@@ -498,6 +729,7 @@ export default function App() {
     triggerLoadSweep();
     recordHistory(targetUrl, meta.title, meta.faviconKind);
     if (!isInternalUrl(targetUrl)) {
+      skipHistoryPushRef.current[focusedTab.id] = targetUrl;
       sendToHost({ type: 'tabNavigate', tabId: focusedTab.id, url: targetUrl });
     }
     updateActiveWindow((win) => ({
@@ -525,6 +757,7 @@ export default function App() {
     triggerLoadSweep();
     recordHistory(targetUrl, meta.title, meta.faviconKind);
     if (!isInternalUrl(targetUrl)) {
+      skipHistoryPushRef.current[focusedTab.id] = targetUrl;
       sendToHost({ type: 'tabNavigate', tabId: focusedTab.id, url: targetUrl });
     }
     updateActiveWindow((win) => ({
@@ -885,17 +1118,70 @@ export default function App() {
       } else if (e.altKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
         updateSettings({ sidebarCollapsed: !settings.sidebarCollapsed });
+      } else if (mod && (e.key === '=' || e.key === '+' || e.key === 'Add')) {
+        e.preventDefault();
+        handleZoomIn();
+      } else if (mod && (e.key === '-' || e.key === '_' || e.key === 'Subtract')) {
+        e.preventDefault();
+        handleZoomOut();
+      } else if (mod && e.key === '0') {
+        e.preventDefault();
+        handleResetZoom();
+      } else if (mod && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        handleOpenFind();
+      } else if (e.key === 'F11') {
+        e.preventDefault();
+        handleToggleFullscreen();
+      } else if (e.key === 'Escape' && findOpen) {
+        e.preventDefault();
+        closeFind();
+      }
+    };
+    let pinchAccum = 0;
+    let pinchTimer = 0;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey || !(settings.pinchToZoom ?? true)) return;
+      e.preventDefault();
+      if (e.deltaMode !== 0 || Math.abs(e.deltaY) >= 25) {
+        pinchAccum = 0;
+        if (e.deltaY < 0) handleZoomIn();
+        else if (e.deltaY > 0) handleZoomOut();
+        return;
+      }
+      pinchAccum += e.deltaY;
+      window.clearTimeout(pinchTimer);
+      pinchTimer = window.setTimeout(() => {
+        pinchAccum = 0;
+      }, 240);
+      if (Math.abs(pinchAccum) >= 10) {
+        const zoomIn = pinchAccum < 0;
+        pinchAccum = 0;
+        if (zoomIn) handleZoomIn();
+        else handleZoomOut();
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('wheel', onWheel);
+    };
   }, [
     handleToggleSplitView,
     handleNewTab,
     handleNewWindow,
     handleNewIncognitoWindow,
+    handleZoomIn,
+    handleZoomOut,
+    handleResetZoom,
+    handleOpenFind,
+    handleToggleFullscreen,
+    findOpen,
+    closeFind,
     settings.sidebarCollapsed,
     settings.showBookmarkBar,
+    settings.pinchToZoom,
     updateSettings,
   ]);
 
@@ -932,9 +1218,11 @@ export default function App() {
     if (!isNativeHost()) return;
     const unsub = subscribeHostEvents((ev) => {
       switch (ev.type) {
-        case 'initState':
+        case 'initState': {
           if (hydratedRef.current) break;
           hydratedRef.current = true;
+          const mode = ev.launchMode ?? 'normal';
+          setLaunchMode(mode);
           setSystemMemory(ev.memory);
           if (ev.state) {
             const loadedSettings = ev.state.settings
@@ -942,49 +1230,63 @@ export default function App() {
               : DEFAULT_SETTINGS;
             setSettings(loadedSettings);
             if (ev.state.bookmarks?.length) setBookmarks(ev.state.bookmarks);
-            if (ev.state.downloads) setDownloads(ev.state.downloads);
-            if (ev.state.history) setHistory(ev.state.history);
+            if (mode !== 'incognito') {
+              if (ev.state.downloads) setDownloads(ev.state.downloads);
+              if (ev.state.history) setHistory(ev.state.history);
+            }
 
-            const savedWindows: BrowserWindowSession[] =
-              ev.state.windows && ev.state.windows.length > 0
-                ? ev.state.windows
-                : ev.state.tabs && ev.state.tabs.length > 0
-                  ? [
-                      {
-                        id: 'win-1',
-                        tabs: ev.state.tabs,
-                        activeWorkspace: ev.state.activeWorkspace || 'engineering',
-                        primaryTabId: ev.state.activeTabId || ev.state.tabs[0].id,
-                        secondaryTabId: null,
-                        focusedPane: 'primary',
-                      },
-                    ]
-                  : [];
+            if (mode === 'incognito') {
+              setWindows((prev) =>
+                prev.map((w, idx) => (idx === 0 ? { ...w, incognito: true } : w)),
+              );
+            } else if (mode === 'normal') {
+              const savedWindows: BrowserWindowSession[] =
+                ev.state.windows && ev.state.windows.length > 0
+                  ? ev.state.windows
+                  : ev.state.tabs && ev.state.tabs.length > 0
+                    ? [
+                        {
+                          id: 'win-1',
+                          tabs: ev.state.tabs,
+                          activeWorkspace: ev.state.activeWorkspace || 'engineering',
+                          primaryTabId: ev.state.activeTabId || ev.state.tabs[0].id,
+                          secondaryTabId: null,
+                          focusedPane: 'primary',
+                        },
+                      ]
+                    : [];
 
-            const hasMeaningfulSession =
-              savedWindows.length > 1 ||
-              (savedWindows.length === 1 &&
-                (savedWindows[0].tabs.length > 1 ||
-                  (savedWindows[0].tabs[0]?.url &&
-                    savedWindows[0].tabs[0].url !== 'volt://newtab' &&
-                    savedWindows[0].tabs[0].url !== 'kestrel://newtab')));
+              const hasMeaningfulSession =
+                savedWindows.length > 1 ||
+                (savedWindows.length === 1 &&
+                  (savedWindows[0].tabs.length > 1 ||
+                    (savedWindows[0].tabs[0]?.url &&
+                      savedWindows[0].tabs[0].url !== 'volt://newtab' &&
+                      savedWindows[0].tabs[0].url !== 'kestrel://newtab')));
 
-            if (hasMeaningfulSession) {
-              const behavior = loadedSettings.startupBehavior ?? 'ask';
-              const targetWinIdx = ev.state.activeWindowIndex ?? 0;
-              if (behavior === 'restore') {
-                setWindows(savedWindows);
-                setActiveWindowIndex(targetWinIdx);
-              } else if (behavior === 'ask') {
-                setPendingRestore({
-                  windows: savedWindows,
-                  activeWindowIndex: targetWinIdx,
-                });
+              if (hasMeaningfulSession) {
+                const behavior = loadedSettings.startupBehavior ?? 'ask';
+                const targetWinIdx = ev.state.activeWindowIndex ?? 0;
+                if (behavior === 'restore') {
+                  const activeWin = savedWindows[Math.min(targetWinIdx, savedWindows.length - 1)] || savedWindows[0];
+                  setWindows([activeWin]);
+                  setActiveWindowIndex(0);
+                } else if (behavior === 'ask') {
+                  setPendingRestore({
+                    windows: savedWindows,
+                    activeWindowIndex: targetWinIdx,
+                  });
+                }
               }
             }
+          } else if (mode === 'incognito') {
+            setWindows((prev) =>
+              prev.map((w, idx) => (idx === 0 ? { ...w, incognito: true } : w)),
+            );
           }
           setHydratedFromHost(true);
           break;
+        }
         case 'memorySnapshot':
           setSystemMemory(ev.memory);
           break;
@@ -1000,7 +1302,93 @@ export default function App() {
           setWindows((prev) =>
             prev.map((w) => ({
               ...w,
-              tabs: w.tabs.map((t) => (t.id === ev.tabId ? { ...t, url: ev.url } : t)),
+              tabs: w.tabs.map((t) => {
+                if (t.id !== ev.tabId) return t;
+                if (t.url === ev.url) return t;
+                const expectedSkip = skipHistoryPushRef.current[ev.tabId];
+                let sameOrigin = false;
+                try {
+                  sameOrigin = new URL(t.url).origin === new URL(ev.url).origin;
+                } catch {
+                  sameOrigin = false;
+                }
+                const nextFaviconUrl = sameOrigin ? t.faviconUrl : undefined;
+                if (expectedSkip && expectedSkip === ev.url) {
+                  delete skipHistoryPushRef.current[ev.tabId];
+                  return { ...t, url: ev.url, faviconUrl: nextFaviconUrl };
+                }
+                const currentInHistory = t.history[t.historyIndex];
+                if (currentInHistory === ev.url) {
+                  return { ...t, url: ev.url, faviconUrl: nextFaviconUrl };
+                }
+                const nextHistory = [...t.history.slice(0, t.historyIndex + 1), ev.url];
+                return {
+                  ...t,
+                  url: ev.url,
+                  faviconUrl: nextFaviconUrl,
+                  history: nextHistory,
+                  historyIndex: nextHistory.length - 1,
+                };
+              }),
+            })),
+          );
+          break;
+        case 'tabFaviconChanged':
+          setWindows((prev) =>
+            prev.map((w) => ({
+              ...w,
+              tabs: w.tabs.map((t) =>
+                t.id === ev.tabId ? { ...t, faviconUrl: ev.faviconUrl } : t,
+              ),
+            })),
+          );
+          break;
+        case 'contextMenuRequested': {
+          const paneEl =
+            secondaryTab?.id === ev.tabId ? secondaryPaneRef.current : primaryPaneRef.current;
+          const paneRect = paneEl?.getBoundingClientRect();
+          const absX = (paneRect?.left ?? 0) + ev.x;
+          const absY = (paneRect?.top ?? 0) + ev.y;
+          const clampedX = Math.max(8, Math.min(absX, window.innerWidth - 248));
+          const clampedY = Math.max(8, Math.min(absY, window.innerHeight - 280));
+          setContextMenu({
+            x: clampedX,
+            y: clampedY,
+            tabId: ev.tabId,
+            linkUrl: ev.linkUrl,
+            linkText: ev.linkText,
+            imgUrl: ev.imgUrl,
+            selection: ev.selection,
+          });
+          break;
+        }
+        case 'findMatchesUpdated':
+          setFindMatchInfo({ current: ev.current, total: ev.total });
+          break;
+        case 'tabZoomRequested':
+          setWindows((prev) =>
+            prev.map((w) => ({
+              ...w,
+              tabs: w.tabs.map((t) => {
+                if (t.id !== ev.tabId) return t;
+                const cur = t.zoomLevel ?? 1.0;
+                const next =
+                  ev.direction === 'reset'
+                    ? 1.0
+                    : stepZoom(cur, ev.direction === 'in' ? 'in' : 'out');
+                if (isNativeHost()) {
+                  sendToHost({ type: 'setTabZoom', tabId: ev.tabId, zoom: next });
+                }
+                return { ...t, zoomLevel: next };
+              }),
+            })),
+          );
+          break;
+        case 'tabZoomChanged':
+          setWindows((prev) =>
+            prev.map((w) => ({
+              ...w,
+              tabs: w.tabs.map((t) => (t.id === ev.tabId ? { ...t, zoomLevel: ev.zoom } : t)),
             })),
           );
           break;
@@ -1088,9 +1476,9 @@ export default function App() {
     return unsub;
   }, []);
 
-  // Persist browser state to native Rust config file (debounced) — never persist incognito windows
+  // Persist browser state to native Rust config file (debounced) — never persist secondary or incognito windows
   useEffect(() => {
-    if (!isNativeHost() || !hydratedFromHost || pendingRestore) return;
+    if (!isNativeHost() || !hydratedFromHost || pendingRestore || launchMode !== 'normal') return;
     const normalWindows = windows.filter((w) => !w.incognito);
     if (normalWindows.length === 0) return;
     const timer = setTimeout(() => {
@@ -1160,6 +1548,7 @@ export default function App() {
       Boolean(secondaryTab) && !secondaryTab!.suspended && !isInternalUrl(secondaryTab!.url);
 
     const effectiveOverlayRect =
+      contextMenuOverlayRect ??
       overlayRect ??
       bookmarkBarOverlayRect ??
       (pendingRestore ? toRect(restorePopupRef.current) : null);
@@ -1173,7 +1562,11 @@ export default function App() {
       primaryRect: primaryVisible ? toRect(primaryPaneRef.current) : null,
       secondaryRect: secondaryVisible ? toRect(secondaryPaneRef.current) : null,
       overlayOpen:
-        commandOpen || toolbarOverlayOpen || Boolean(bookmarkBarOverlayRect) || Boolean(pendingRestore),
+        commandOpen ||
+        toolbarOverlayOpen ||
+        Boolean(bookmarkBarOverlayRect) ||
+        Boolean(contextMenuOverlayRect) ||
+        Boolean(pendingRestore),
       overlayRect: effectiveOverlayRect,
       incognito: Boolean(currentWindow.incognito),
       shieldLevel: settings.shieldLevel,
@@ -1187,14 +1580,43 @@ export default function App() {
     toolbarOverlayOpen,
     overlayRect,
     bookmarkBarOverlayRect,
+    contextMenuOverlayRect,
     pendingRestore,
     currentWindow.incognito,
     settings.shieldLevel,
   ]);
 
   useEffect(() => {
+    if (!contextMenu) {
+      setContextMenuOverlayRect(null);
+      return;
+    }
+    const raf = requestAnimationFrame(() => {
+      if (contextMenuRef.current) {
+        const r = contextMenuRef.current.getBoundingClientRect();
+        setContextMenuOverlayRect({ x: r.left, y: r.top, width: r.width, height: r.height });
+      }
+    });
+    const onDown = (e: MouseEvent) => {
+      if (contextMenuRef.current && !contextMenuRef.current.contains(e.target as Node)) {
+        setContextMenu(null);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setContextMenu(null);
+    };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [contextMenu]);
+
+  useEffect(() => {
     syncNativeViewport();
-  }, [syncNativeViewport, splitRatio, settings.sidebarCollapsed, settings.tabLayout, settings.showBookmarkBar]);
+  }, [syncNativeViewport, splitRatio, settings.sidebarCollapsed, settings.tabLayout, settings.showBookmarkBar, settings.bookmarkBarHeight, findOpen]);
 
   useEffect(() => {
     if (!isNativeHost() || !splitContainerRef.current) return;
@@ -1374,6 +1796,11 @@ export default function App() {
             onSuspendBackground={handleSuspendBackground}
             onToggleCommandPalette={() => setCommandOpen((o) => !o)}
             onCloseCommandPalette={() => setCommandOpen(false)}
+            onZoomIn={handleZoomIn}
+            onZoomOut={handleZoomOut}
+            onResetZoom={handleResetZoom}
+            onToggleFullscreen={handleToggleFullscreen}
+            onOpenFind={handleOpenFind}
             onExpandSidebar={() => updateSettings({ sidebarCollapsed: false })}
             onChangeShieldLevel={(lvl: ShieldLevel) => updateSettings({ shieldLevel: lvl })}
             onClearDownloads={() => setDownloads([])}
@@ -1432,6 +1859,79 @@ export default function App() {
             />
           )}
 
+          {findOpen && (
+            <div className="h-9 shrink-0 flex items-center justify-end gap-2 px-3 bg-zinc-100/95 dark:bg-[#161B22] border-b border-zinc-200 dark:border-zinc-800">
+              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#0D1117] border border-zinc-300 dark:border-zinc-700 w-80">
+                <Search className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+                <input
+                  ref={findInputRef}
+                  type="text"
+                  value={findQuery}
+                  onChange={(e) => {
+                    const q = e.target.value;
+                    setFindQuery(q);
+                    if (findTimerRef.current) window.clearTimeout(findTimerRef.current);
+                    if (!q) {
+                      setFindMatchInfo(null);
+                      if (isNativeHost() && !isInternalUrl(focusedTab.url)) {
+                        sendToHost({ type: 'findInPage', tabId: focusedTab.id, query: '', forward: true, clear: true });
+                      } else {
+                        runFind('', true, 0);
+                      }
+                      return;
+                    }
+                    runFind(q, true, 0);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      runFind(findQuery, !e.shiftKey, e.shiftKey ? -1 : 1);
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      closeFind();
+                    }
+                  }}
+                  placeholder="Find in page..."
+                  className="flex-1 min-w-0 bg-transparent text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none"
+                />
+                {findQuery && findMatchInfo && (
+                  <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400 shrink-0 px-1">
+                    {findMatchInfo.total === 0
+                      ? '0 of 0'
+                      : `${findMatchInfo.current} of ${findMatchInfo.total}`}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => runFind(findQuery, false, -1)}
+                  title="Previous match (Shift+Enter)"
+                  aria-label="Previous match"
+                  className="p-0.5 rounded text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/5 dark:hover:bg-white/10"
+                >
+                  <ChevronUp className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => runFind(findQuery, true, 1)}
+                  title="Next match (Enter)"
+                  aria-label="Next match"
+                  className="p-0.5 rounded text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/5 dark:hover:bg-white/10"
+                >
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={closeFind}
+                  title="Close (Esc)"
+                  aria-label="Close find bar"
+                  className="p-0.5 rounded text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/5 dark:hover:bg-white/10"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Viewport Canvas (Single or Dual Split Panes) */}
           <main ref={splitContainerRef} className="flex-1 min-h-0 flex relative">
             {/* Primary Pane */}
@@ -1460,7 +1960,11 @@ export default function App() {
                 </div>
               )}
 
-              <div ref={primaryPaneRef} className="flex-1 min-h-0">
+              <div
+                ref={primaryPaneRef}
+                className="flex-1 min-h-0"
+                style={isInternalUrl(primaryTab.url) ? { zoom: primaryTab.zoomLevel ?? 1 } : undefined}
+              >
                 <PageRenderer
                   tab={primaryTab}
                   allTabs={tabs}
@@ -1541,7 +2045,11 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div ref={secondaryPaneRef} className="flex-1 min-h-0">
+                  <div
+                    ref={secondaryPaneRef}
+                    className="flex-1 min-h-0"
+                    style={isInternalUrl(secondaryTab.url) ? { zoom: secondaryTab.zoomLevel ?? 1 } : undefined}
+                  >
                     <PageRenderer
                       tab={secondaryTab}
                       allTabs={tabs}
@@ -1633,8 +2141,12 @@ export default function App() {
                 if (rememberStartupChoice) {
                   updateSettings({ startupBehavior: 'restore' });
                 }
-                setWindows(pendingRestore.windows);
-                setActiveWindowIndex(pendingRestore.activeWindowIndex);
+                const targetWin =
+                  pendingRestore.windows[
+                    Math.min(pendingRestore.activeWindowIndex, pendingRestore.windows.length - 1)
+                  ] || pendingRestore.windows[0];
+                setWindows([targetWin]);
+                setActiveWindowIndex(0);
                 setPendingRestore(null);
               }}
               className="px-3 py-1.5 text-[11px] font-medium rounded-lg text-white bg-[#1A73E8] hover:bg-[#1557B0] dark:bg-[#8AB4F8] dark:text-zinc-950 dark:hover:bg-[#AECBFA] transition-colors"
@@ -1642,6 +2154,193 @@ export default function App() {
               Yes, Restore
             </button>
           </div>
+        </div>
+      )}
+
+      {contextMenu && (
+        <div
+          ref={contextMenuRef}
+          role="menu"
+          aria-label="Page context menu"
+          style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
+          className="fixed z-50 w-60 rounded-xl border border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#222327] shadow-[0_8px_28px_rgba(0,0,0,0.22)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.6)] py-1.5 text-xs text-zinc-800 dark:text-zinc-200 select-none"
+        >
+          {contextMenu.linkUrl && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  handleNewTab(contextMenu.linkUrl!);
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Open link in new tab
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (isNativeHost()) {
+                    sendToHost({ type: 'openNewWindow', incognito: false, url: contextMenu.linkUrl! });
+                  } else {
+                    handleNewWindow();
+                  }
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Open link in new window
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (isNativeHost()) {
+                    sendToHost({ type: 'openNewWindow', incognito: true, url: contextMenu.linkUrl! });
+                  } else {
+                    handleNewIncognitoWindow();
+                  }
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Open link in Incognito window
+              </button>
+              <div className="my-1 border-t border-zinc-200 dark:border-zinc-700/70" />
+              <button
+                type="button"
+                onClick={() => {
+                  const link = contextMenu.linkUrl!;
+                  const filename = link.split('/').pop()?.split('?')[0] || 'download.html';
+                  sendToHost({ type: 'startDownload', url: link, filename });
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Save link as...
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(contextMenu.linkUrl!);
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Copy link address
+              </button>
+              <div className="my-1 border-t border-zinc-200 dark:border-zinc-700/70" />
+            </>
+          )}
+
+          {contextMenu.imgUrl && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  handleNewTab(contextMenu.imgUrl!);
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Open image in new tab
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const img = contextMenu.imgUrl!;
+                  const filename = img.split('/').pop()?.split('?')[0] || 'image.png';
+                  sendToHost({ type: 'startDownload', url: img, filename });
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Save image as...
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(contextMenu.imgUrl!);
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Copy image address
+              </button>
+              <div className="my-1 border-t border-zinc-200 dark:border-zinc-700/70" />
+            </>
+          )}
+
+          {contextMenu.selection && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(contextMenu.selection!);
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Copy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleNewTab(`https://www.google.com/search?q=${encodeURIComponent(contextMenu.selection!)}`);
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left truncate hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Search for &ldquo;{contextMenu.selection.slice(0, 24)}&rdquo;
+              </button>
+              <div className="my-1 border-t border-zinc-200 dark:border-zinc-700/70" />
+            </>
+          )}
+
+          <button
+            type="button"
+            disabled={focusedTab.historyIndex <= 0}
+            onClick={() => {
+              handleBack();
+              setContextMenu(null);
+            }}
+            className="w-full px-3.5 py-1.5 text-left disabled:opacity-40 hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+          >
+            Back
+          </button>
+          <button
+            type="button"
+            disabled={focusedTab.historyIndex >= focusedTab.history.length - 1}
+            onClick={() => {
+              handleForward();
+              setContextMenu(null);
+            }}
+            className="w-full px-3.5 py-1.5 text-left disabled:opacity-40 hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+          >
+            Forward
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!isInternalUrl(focusedTab.url)) {
+                sendToHost({ type: 'tabReload', tabId: focusedTab.id });
+              }
+              setContextMenu(null);
+            }}
+            className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+          >
+            Reload
+          </button>
+          <div className="my-1 border-t border-zinc-200 dark:border-zinc-700/70" />
+          <button
+            type="button"
+            onClick={() => {
+              handleToggleBookmark();
+              setContextMenu(null);
+            }}
+            className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+          >
+            Bookmark this page
+          </button>
         </div>
       )}
 

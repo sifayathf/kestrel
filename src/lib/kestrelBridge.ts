@@ -30,7 +30,7 @@ export interface PersistedState {
 export type UiCommand =
   | { type: 'ready' }
   | { type: 'dragWindow' }
-  | { type: 'windowAction'; action: 'minimize' | 'toggle_maximize' | 'close' }
+  | { type: 'windowAction'; action: 'minimize' | 'toggle_maximize' | 'toggle_fullscreen' | 'close' }
   | {
       type: 'syncViewport';
       primaryTabId: string;
@@ -55,7 +55,10 @@ export type UiCommand =
   | { type: 'startDownload'; url: string; filename: string }
   | { type: 'setPerformanceMode'; mode: 'frugal' | 'performance' }
   | { type: 'requestMemorySnapshot' }
-  | { type: 'importFromChrome'; importBookmarks: boolean; importHistory: boolean };
+  | { type: 'importFromChrome'; importBookmarks: boolean; importHistory: boolean }
+  | { type: 'openNewWindow'; incognito: boolean; url?: string }
+  | { type: 'setTabZoom'; tabId: string; zoom: number }
+  | { type: 'findInPage'; tabId: string; query: string; forward: boolean; clear?: boolean; step?: number };
 
 export type HostEvent =
   | {
@@ -63,10 +66,26 @@ export type HostEvent =
       state: PersistedState | null;
       memory: SystemMemorySnapshot;
       platform: 'windows' | 'linux';
+      launchMode?: 'normal' | 'new-window' | 'incognito';
     }
   | { type: 'memorySnapshot'; memory: SystemMemorySnapshot }
   | { type: 'tabTitleChanged'; tabId: string; title: string }
   | { type: 'tabUrlChanged'; tabId: string; url: string }
+  | { type: 'tabFaviconChanged'; tabId: string; faviconUrl: string }
+  | { type: 'tabZoomRequested'; tabId: string; direction: 'in' | 'out' | 'reset' }
+  | { type: 'tabZoomChanged'; tabId: string; zoom: number }
+  | { type: 'fullscreenChanged'; fullscreen: boolean }
+  | { type: 'findMatchesUpdated'; tabId: string; current: number; total: number }
+  | {
+      type: 'contextMenuRequested';
+      tabId: string;
+      x: number;
+      y: number;
+      linkUrl: string | null;
+      linkText: string | null;
+      imgUrl: string | null;
+      selection: string | null;
+    }
   | { type: 'tabLoadingChanged'; tabId: string; loading: boolean; loadMs: number | null }
   | { type: 'trackerBlocked'; tabId: string; delta: number }
   | { type: 'tabAutoSuspended'; tabIds: string[] }

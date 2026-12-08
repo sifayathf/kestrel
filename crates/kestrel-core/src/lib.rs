@@ -42,12 +42,18 @@ pub enum ColorSchemeId {
     ChromeDark,
     Slate,
     Twilight,
+    MidnightEmerald,
+    ObsidianRose,
+    AmberDusk,
     ChromeLight,
     ChromeClassicLight,
     ChromeMint,
     ChromeLavender,
     ChromeRose,
     ChromeSand,
+    ChromeSky,
+    ChromePeach,
+    ChromeSage,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +135,8 @@ pub struct BrowserTab {
     pub favicon_kind: String,
     #[serde(default)]
     pub favicon_url: Option<String>,
+    #[serde(default)]
+    pub zoom_level: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -198,6 +206,22 @@ pub struct BrowserSettings {
     pub toolbar_borders: ToolbarBorderMode,
     #[serde(default = "default_true")]
     pub show_bookmark_bar: bool,
+    #[serde(default)]
+    pub bookmark_bar_color: Option<String>,
+    #[serde(default)]
+    pub bookmark_bar_custom_color: Option<String>,
+    #[serde(default)]
+    pub bookmark_bar_text_color: Option<String>,
+    #[serde(default)]
+    pub bookmark_bar_custom_text_color: Option<String>,
+    #[serde(default)]
+    pub bookmark_bar_font: Option<String>,
+    #[serde(default)]
+    pub bookmark_bar_font_size: Option<u8>,
+    #[serde(default)]
+    pub bookmark_bar_height: Option<u16>,
+    #[serde(default)]
+    pub bookmark_bar_vertical_offset: Option<f64>,
     pub omnibox_border: OmniboxBorderId,
     #[serde(default)]
     pub active_tab_glow: Option<String>,
@@ -206,13 +230,33 @@ pub struct BrowserSettings {
     #[serde(default)]
     pub active_tab_gradient: Option<String>,
     #[serde(default)]
+    pub active_tab_opacity: Option<f64>,
+    #[serde(default)]
     pub custom_gradient_from: Option<String>,
     #[serde(default)]
+    pub custom_gradient_mid: Option<String>,
+    #[serde(default)]
     pub custom_gradient_to: Option<String>,
+    #[serde(default)]
+    pub inactive_tab_style: Option<String>,
+    #[serde(default)]
+    pub inactive_tab_gradient: Option<String>,
+    #[serde(default)]
+    pub inactive_tab_opacity: Option<f64>,
+    #[serde(default)]
+    pub custom_inactive_tab_color: Option<String>,
+    #[serde(default)]
+    pub custom_inactive_gradient_from: Option<String>,
+    #[serde(default)]
+    pub custom_inactive_gradient_mid: Option<String>,
+    #[serde(default)]
+    pub custom_inactive_gradient_to: Option<String>,
     pub sidebar_collapsed: bool,
     pub shield_level: ShieldLevel,
     pub auto_suspend_tabs: bool,
     pub web_gpu_acceleration: bool,
+    #[serde(default = "default_true")]
+    pub pinch_to_zoom: bool,
     pub search_engine: String,
     pub reader_font_size: String,
     pub reader_width: String,
@@ -225,24 +269,42 @@ pub struct BrowserSettings {
 impl Default for BrowserSettings {
     fn default() -> Self {
         Self {
-            theme: ThemeMode::Dark,
-            color_scheme: ColorSchemeId::ModernDark,
+            theme: ThemeMode::Light,
+            color_scheme: ColorSchemeId::ChromeLight,
             tab_layout: TabLayoutMode::Horizontal,
             tab_shape: TabShape::ChromeRefresh,
-            tab_borders: true,
-            toolbar_borders: ToolbarBorderMode::Bottom,
+            tab_borders: false,
+            toolbar_borders: ToolbarBorderMode::None,
             show_bookmark_bar: true,
+            bookmark_bar_color: None,
+            bookmark_bar_custom_color: None,
+            bookmark_bar_text_color: None,
+            bookmark_bar_custom_text_color: None,
+            bookmark_bar_font: None,
+            bookmark_bar_font_size: None,
+            bookmark_bar_height: None,
+            bookmark_bar_vertical_offset: None,
             omnibox_border: OmniboxBorderId::Theme,
             active_tab_glow: None,
             tab_strip_bottom_line: None,
             active_tab_gradient: None,
+            active_tab_opacity: None,
             custom_gradient_from: None,
+            custom_gradient_mid: None,
             custom_gradient_to: None,
+            inactive_tab_style: None,
+            inactive_tab_gradient: None,
+            inactive_tab_opacity: None,
+            custom_inactive_tab_color: None,
+            custom_inactive_gradient_from: None,
+            custom_inactive_gradient_mid: None,
+            custom_inactive_gradient_to: None,
             sidebar_collapsed: false,
             shield_level: ShieldLevel::Strict,
             auto_suspend_tabs: true,
             web_gpu_acceleration: true,
-            search_engine: "DuckDuckGo".to_string(),
+            pinch_to_zoom: true,
+            search_engine: "None".to_string(),
             reader_font_size: "md".to_string(),
             reader_width: "standard".to_string(),
             startup_behavior: StartupBehavior::Ask,

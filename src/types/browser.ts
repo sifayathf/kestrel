@@ -11,12 +11,18 @@ export type ColorSchemeId =
   | 'chrome-dark'
   | 'slate'
   | 'twilight'
+  | 'midnight-emerald'
+  | 'obsidian-rose'
+  | 'amber-dusk'
   | 'chrome-light'
   | 'chrome-classic-light'
   | 'chrome-mint'
   | 'chrome-lavender'
   | 'chrome-rose'
-  | 'chrome-sand';
+  | 'chrome-sand'
+  | 'chrome-sky'
+  | 'chrome-peach'
+  | 'chrome-sage';
 
 export type TabShape = 'chrome-refresh' | 'chrome-slim' | 'wave-vertical' | 'wave-slant' | 'squared';
 
@@ -26,13 +32,65 @@ export type ActiveTabGlowId = 'same' | OmniboxBorderId;
 
 export type TabStripBottomLineMode = 'tab-only' | 'full-width' | 'none';
 
-export type ActiveTabGradientId = 'none' | 'aurora' | 'ocean' | 'sunset' | 'emerald' | 'violet' | 'custom';
+export type ActiveTabGradientId =
+  | 'none'
+  | 'orchid-pink'
+  | 'prism'
+  | 'cyber'
+  | 'ember'
+  | 'pastel-orchid'
+  | 'pastel-sky'
+  | 'pastel-warm'
+  | 'pastel-mint'
+  | 'pastel-blue'
+  | 'pastel-coral'
+  | 'aurora'
+  | 'ocean'
+  | 'sunset'
+  | 'emerald'
+  | 'violet'
+  | 'custom';
+
+export type SearchEngineId =
+  | 'None'
+  | 'Google'
+  | 'DuckDuckGo'
+  | 'Yandex'
+  | 'Bing'
+  | 'Yahoo'
+  | 'Brave'
+  | 'Startpage'
+  | 'Volt Index';
+
+export type InactiveTabStyle =
+  | 'theme'
+  | 'tinted'
+  | 'frosted'
+  | 'gradient'
+  | 'contrast'
+  | 'custom';
 
 export type ToolbarBorderMode = 'bottom' | 'top' | 'both' | 'none';
 
 export type StartupBehavior = 'ask' | 'restore' | 'fresh';
 
 export type PerformanceMode = 'frugal' | 'performance';
+
+export type BookmarkBarFontId =
+  | 'system'
+  | 'condensed'
+  | 'compact-sans'
+  | 'mono'
+  | 'grotesque';
+
+export type BookmarkBarColorPreset =
+  | 'theme'
+  | 'tray'
+  | 'white'
+  | 'lavender'
+  | 'ice'
+  | 'slate'
+  | 'custom';
 
 export interface BrowserTab {
   id: string;
@@ -52,6 +110,7 @@ export interface BrowserTab {
   lastLoadMs: number;
   faviconKind: 'volt' | 'docs' | 'github' | 'dispatch' | 'process' | 'settings' | 'web';
   faviconUrl?: string;
+  zoomLevel?: number;
 }
 
 export interface BrowserWindowSession {
@@ -101,17 +160,35 @@ export interface BrowserSettings {
   tabBorders: boolean;
   toolbarBorders: ToolbarBorderMode;
   showBookmarkBar: boolean;
+  bookmarkBarColor?: BookmarkBarColorPreset;
+  bookmarkBarCustomColor?: string;
+  bookmarkBarTextColor?: 'auto' | 'dark' | 'light' | 'custom';
+  bookmarkBarCustomTextColor?: string;
+  bookmarkBarFont?: BookmarkBarFontId;
+  bookmarkBarFontSize?: 10 | 11 | 12;
+  bookmarkBarHeight?: number;
+  bookmarkBarVerticalOffset?: number;
   omniboxBorder: OmniboxBorderId;
   activeTabGlow?: ActiveTabGlowId;
   tabStripBottomLine?: TabStripBottomLineMode;
   activeTabGradient?: ActiveTabGradientId;
+  activeTabOpacity?: number;
   customGradientFrom?: string;
+  customGradientMid?: string;
   customGradientTo?: string;
+  inactiveTabStyle?: InactiveTabStyle;
+  inactiveTabGradient?: string;
+  inactiveTabOpacity?: number;
+  customInactiveTabColor?: string;
+  customInactiveGradientFrom?: string;
+  customInactiveGradientMid?: string;
+  customInactiveGradientTo?: string;
   sidebarCollapsed: boolean;
   shieldLevel: ShieldLevel;
   autoSuspendTabs: boolean;
   webGpuAcceleration: boolean;
-  searchEngine: 'Volt Index' | 'DuckDuckGo' | 'Crates.io';
+  pinchToZoom?: boolean;
+  searchEngine: SearchEngineId;
   readerFontSize: 'sm' | 'md' | 'lg';
   readerWidth: 'narrow' | 'standard' | 'wide';
   startupBehavior?: StartupBehavior;

@@ -1,6 +1,11 @@
 import { Check, CheckCircle2, Download, FolderPlus, Shield, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import { COLOR_SCHEMES, OMNIBOX_BORDER_PRESETS } from '../../data/browserSeed';
+import {
+  ACTIVE_TAB_GRADIENTS,
+  COLOR_SCHEMES,
+  INACTIVE_TAB_GRADIENTS,
+  OMNIBOX_BORDER_PRESETS,
+} from '../../data/browserSeed';
 import {
   ActiveTabGlowId,
   ActiveTabGradientId,
@@ -344,19 +349,14 @@ export function AppearancePopover({ settings, onUpdateSettings }: AppearancePopo
           Active Tab Gradient
         </div>
         <div className="grid grid-cols-3 gap-1.5">
-          {([
-            { id: 'none', label: 'Solid', bg: 'transparent' },
-            { id: 'aurora', label: 'Aurora', bg: 'linear-gradient(90deg, #1e1b4b, #4c1d95, #064e3b)' },
-            { id: 'ocean', label: 'Ocean', bg: 'linear-gradient(90deg, #0f172a, #0e7490)' },
-            { id: 'sunset', label: 'Sunset', bg: 'linear-gradient(90deg, #4c0519, #9a3412)' },
-            { id: 'emerald', label: 'Emerald', bg: 'linear-gradient(90deg, #022c22, #0f766e)' },
-            { id: 'violet', label: 'Violet', bg: 'linear-gradient(90deg, #2e1065, #701a75)' },
+          {[
+            ...ACTIVE_TAB_GRADIENTS,
             {
-              id: 'custom',
+              id: 'custom' as ActiveTabGradientId,
               label: 'Custom',
-              bg: `linear-gradient(90deg, ${settings.customGradientFrom || '#1e1b4b'}, ${settings.customGradientTo || '#0e7490'})`,
+              bg: `linear-gradient(90deg, ${settings.customGradientFrom || '#7c5cff'}, ${settings.customGradientMid || '#b845d6'}, ${settings.customGradientTo || '#ec4899'})`,
             },
-          ] as { id: ActiveTabGradientId; label: string; bg: string }[]).map((grad) => {
+          ].map((grad) => {
             const active = (settings.activeTabGradient ?? 'none') === grad.id;
             return (
               <button
@@ -380,26 +380,83 @@ export function AppearancePopover({ settings, onUpdateSettings }: AppearancePopo
         </div>
         {(settings.activeTabGradient ?? 'none') === 'custom' && (
           <div className="flex items-center justify-between gap-2 mt-2 p-2 rounded-lg bg-zinc-50 dark:bg-[#11151C] border border-zinc-200 dark:border-zinc-800">
-            <label className="flex items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-300 cursor-pointer">
+            <label className="flex items-center gap-1 text-[11px] text-zinc-600 dark:text-zinc-300 cursor-pointer">
               <span>Start</span>
               <input
                 type="color"
-                value={settings.customGradientFrom || '#1e1b4b'}
+                value={settings.customGradientFrom || '#7c5cff'}
                 onChange={(e) => onUpdateSettings({ customGradientFrom: e.target.value })}
                 className="w-6 h-5 rounded border-0 bg-transparent cursor-pointer"
               />
             </label>
-            <label className="flex items-center gap-1.5 text-[11px] text-zinc-600 dark:text-zinc-300 cursor-pointer">
+            <label className="flex items-center gap-1 text-[11px] text-zinc-600 dark:text-zinc-300 cursor-pointer">
+              <span>Mid</span>
+              <input
+                type="color"
+                value={settings.customGradientMid || '#b845d6'}
+                onChange={(e) => onUpdateSettings({ customGradientMid: e.target.value })}
+                className="w-6 h-5 rounded border-0 bg-transparent cursor-pointer"
+              />
+            </label>
+            <label className="flex items-center gap-1 text-[11px] text-zinc-600 dark:text-zinc-300 cursor-pointer">
               <span>End</span>
               <input
                 type="color"
-                value={settings.customGradientTo || '#0e7490'}
+                value={settings.customGradientTo || '#ec4899'}
                 onChange={(e) => onUpdateSettings({ customGradientTo: e.target.value })}
                 className="w-6 h-5 rounded border-0 bg-transparent cursor-pointer"
               />
             </label>
           </div>
         )}
+      </div>
+
+      {/* Non-Active Tab Gradient Color */}
+      <div>
+        <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-2">
+          Non-Active Tab Gradient Color
+        </div>
+        <div className="grid grid-cols-3 gap-1.5">
+          <button
+            type="button"
+            onClick={() => onUpdateSettings({ inactiveTabGradient: 'none', inactiveTabStyle: 'theme' })}
+            className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
+              (settings.inactiveTabGradient ?? 'none') === 'none' && (settings.inactiveTabStyle ?? 'theme') === 'theme'
+                ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/10 text-zinc-900 dark:text-zinc-50'
+                : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#11151C] text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
+            }`}
+          >
+            <span className="w-3 h-3 rounded-full border border-zinc-300 dark:border-white/20 shrink-0" style={{ background: 'var(--chrome-tab-inactive)' }} />
+            <span className="truncate">Theme</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onUpdateSettings({ inactiveTabGradient: 'none', inactiveTabStyle: 'frosted' })}
+            className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
+              (settings.inactiveTabGradient ?? 'none') === 'none' && settings.inactiveTabStyle === 'frosted'
+                ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/10 text-zinc-900 dark:text-zinc-50'
+                : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#11151C] text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
+            }`}
+          >
+            <span className="w-3 h-3 rounded-full border border-zinc-300 dark:border-white/20 shrink-0" style={{ background: 'linear-gradient(135deg, rgba(255,255,255,0.85), rgba(203,213,225,0.55))' }} />
+            <span className="truncate">Frosted</span>
+          </button>
+          {INACTIVE_TAB_GRADIENTS.slice(0, 4).map((grad) => (
+            <button
+              key={grad.id}
+              type="button"
+              onClick={() => onUpdateSettings({ inactiveTabGradient: grad.id })}
+              className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
+                settings.inactiveTabGradient === grad.id
+                  ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/10 text-zinc-900 dark:text-zinc-50'
+                  : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#11151C] text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
+              }`}
+            >
+              <span className="w-3 h-3 rounded-full border border-zinc-300 dark:border-white/20 shrink-0" style={{ background: grad.bg }} />
+              <span className="truncate">{grad.label}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Tab Bar Shapes */}
@@ -648,6 +705,70 @@ export function BookmarkPopover({
           className="px-3.5 py-1.5 text-xs font-medium rounded-lg text-white bg-[#1A73E8] hover:bg-[#1557B0] dark:bg-[#8AB4F8] dark:text-zinc-950 dark:hover:bg-[#AECBFA] transition-colors"
         >
           Done
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface ZoomPopoverProps {
+  zoomLevel: number;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onResetZoom: () => void;
+  onClose: () => void;
+}
+
+export function ZoomPopover({
+  zoomLevel,
+  onZoomIn,
+  onZoomOut,
+  onResetZoom,
+  onClose,
+}: ZoomPopoverProps) {
+  const pct = Math.round(zoomLevel * 100);
+  return (
+    <div className="absolute right-0 top-full mt-2 w-60 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#161B22] shadow-2xl p-3 z-50">
+      <div className="flex items-center justify-between gap-2 mb-2.5">
+        <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+          Page Zoom
+        </span>
+        <span className="text-[11px] font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+          {pct}%
+        </span>
+      </div>
+
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onZoomOut}
+          disabled={zoomLevel <= 0.25}
+          title="Zoom Out (Ctrl+-)"
+          aria-label="Zoom Out"
+          className="flex-1 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#11151C] text-sm font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-40 transition-colors"
+        >
+          −
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onResetZoom();
+            onClose();
+          }}
+          title="Reset to 100% (Ctrl+0)"
+          className="px-3 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#11151C] text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-white/10 transition-colors"
+        >
+          Reset
+        </button>
+        <button
+          type="button"
+          onClick={onZoomIn}
+          disabled={zoomLevel >= 3.0}
+          title="Zoom In (Ctrl+=)"
+          aria-label="Zoom In"
+          className="flex-1 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-[#11151C] text-sm font-semibold text-zinc-800 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-white/10 disabled:opacity-40 transition-colors"
+        >
+          +
         </button>
       </div>
     </div>

@@ -1,4 +1,15 @@
-import { BookmarkItem, BrowserSettings, BrowserTab, ColorSchemeId, DispatchArticle, DownloadItem, HistoryEntry, WorkspaceId } from '../types/browser';
+import {
+  ActiveTabGradientId,
+  BookmarkItem,
+  BrowserSettings,
+  BrowserTab,
+  ColorSchemeId,
+  DispatchArticle,
+  DownloadItem,
+  HistoryEntry,
+  SearchEngineId,
+  WorkspaceId,
+} from '../types/browser';
 
 export const WORKSPACES: { id: WorkspaceId; label: string; description: string }[] = [
   { id: 'engineering', label: 'Engineering', description: 'Rust crates, repository & compositor benchmarks' },
@@ -189,6 +200,30 @@ export const COLOR_SCHEMES: {
     accentHex: '#C58AF9',
   },
   {
+    id: 'midnight-emerald',
+    label: 'Midnight Emerald',
+    mode: 'dark',
+    trayHex: '#081814',
+    toolbarHex: '#123027',
+    accentHex: '#34D399',
+  },
+  {
+    id: 'obsidian-rose',
+    label: 'Obsidian Rose',
+    mode: 'dark',
+    trayHex: '#1A0E15',
+    toolbarHex: '#2F1926',
+    accentHex: '#FB7185',
+  },
+  {
+    id: 'amber-dusk',
+    label: 'Amber Dusk',
+    mode: 'dark',
+    trayHex: '#19130C',
+    toolbarHex: '#2D2216',
+    accentHex: '#FBBF24',
+  },
+  {
     id: 'chrome-light',
     label: 'Chrome Ice Blue',
     mode: 'light',
@@ -236,6 +271,124 @@ export const COLOR_SCHEMES: {
     toolbarHex: '#FFFFFF',
     accentHex: '#795548',
   },
+  {
+    id: 'chrome-sky',
+    label: 'Chrome Sky',
+    mode: 'light',
+    trayHex: '#D2E9F7',
+    toolbarHex: '#FFFFFF',
+    accentHex: '#0284C7',
+  },
+  {
+    id: 'chrome-peach',
+    label: 'Chrome Peach',
+    mode: 'light',
+    trayHex: '#F7E3D4',
+    toolbarHex: '#FFFFFF',
+    accentHex: '#EA580C',
+  },
+  {
+    id: 'chrome-sage',
+    label: 'Chrome Sage',
+    mode: 'light',
+    trayHex: '#DCE7DC',
+    toolbarHex: '#FFFFFF',
+    accentHex: '#15803D',
+  },
+];
+
+export const ACTIVE_TAB_GRADIENTS: {
+  id: ActiveTabGradientId;
+  label: string;
+  bg: string;
+  isLight?: boolean;
+}[] = [
+  { id: 'none', label: 'Solid', bg: 'transparent' },
+  { id: 'orchid-pink', label: 'Orchid Pink', bg: 'linear-gradient(90deg, #7c5cff 0%, #b845d6 52%, #ec4899 100%)' },
+  { id: 'prism', label: 'Tri-Prism', bg: 'linear-gradient(90deg, #2563eb 0%, #9333ea 50%, #ec4899 100%)' },
+  { id: 'cyber', label: 'Cyber Tri', bg: 'linear-gradient(90deg, #0ea5e9 0%, #6366f1 50%, #10b981 100%)' },
+  { id: 'ember', label: 'Ember Tri', bg: 'linear-gradient(90deg, #dc2626 0%, #f59e0b 52%, #ec4899 100%)' },
+  { id: 'pastel-orchid', label: 'Light Orchid', bg: 'linear-gradient(90deg, #dfd3ff 0%, #f5d0fe 50%, #ffd6e7 100%)', isLight: true },
+  { id: 'pastel-sky', label: 'Light Sky', bg: 'linear-gradient(90deg, #dbeafe 0%, #cffafe 50%, #d1fae5 100%)', isLight: true },
+  { id: 'pastel-warm', label: 'Light Peach', bg: 'linear-gradient(90deg, #fef3c7 0%, #fed7aa 50%, #fecdd3 100%)', isLight: true },
+  { id: 'pastel-mint', label: 'Light Mint', bg: 'linear-gradient(90deg, #d1fae5 0%, #a7f3d0 50%, #bae6fd 100%)', isLight: true },
+  { id: 'pastel-blue', label: 'Light Blue', bg: 'linear-gradient(90deg, #e0e7ff 0%, #dbeafe 50%, #f0f9ff 100%)', isLight: true },
+  { id: 'pastel-coral', label: 'Light Coral', bg: 'linear-gradient(90deg, #ffe4e6 0%, #fecdd3 50%, #fde68a 100%)', isLight: true },
+  { id: 'aurora', label: 'Aurora', bg: 'linear-gradient(90deg, #1e1b4b 0%, #4c1d95 50%, #064e3b 100%)' },
+  { id: 'ocean', label: 'Ocean', bg: 'linear-gradient(90deg, #0f172a 0%, #0e7490 100%)' },
+  { id: 'sunset', label: 'Sunset', bg: 'linear-gradient(90deg, #4c0519 0%, #9a3412 100%)' },
+  { id: 'emerald', label: 'Emerald', bg: 'linear-gradient(90deg, #022c22 0%, #0f766e 100%)' },
+  { id: 'violet', label: 'Violet', bg: 'linear-gradient(90deg, #2e1065 0%, #701a75 100%)' },
+];
+
+export const INACTIVE_TAB_GRADIENTS: {
+  id: string;
+  label: string;
+  bg: string;
+  solidHex: string;
+  endHex: string;
+  isLight: boolean;
+}[] = [
+  { id: 'soft-lavender', label: 'Soft Lavender', bg: 'linear-gradient(90deg, #ede9fe 0%, #e0e7ff 100%)', solidHex: '#ede9fe', endHex: '#e0e7ff', isLight: true },
+  { id: 'ice-blue', label: 'Ice Blue', bg: 'linear-gradient(90deg, #e0f2fe 0%, #dbeafe 100%)', solidHex: '#e0f2fe', endHex: '#dbeafe', isLight: true },
+  { id: 'mint-mist', label: 'Mint Mist', bg: 'linear-gradient(90deg, #d1fae5 0%, #ccfbf1 100%)', solidHex: '#d1fae5', endHex: '#ccfbf1', isLight: true },
+  { id: 'rose-quartz', label: 'Rose Quartz', bg: 'linear-gradient(90deg, #ffe4e6 0%, #fce7f3 100%)', solidHex: '#ffe4e6', endHex: '#fce7f3', isLight: true },
+  { id: 'warm-cream', label: 'Warm Cream', bg: 'linear-gradient(90deg, #fef3c7 0%, #ffedd5 100%)', solidHex: '#fef3c7', endHex: '#ffedd5', isLight: true },
+  { id: 'sky-fade', label: 'Sky Fade', bg: 'linear-gradient(90deg, #cffafe 0%, #e0f2fe 100%)', solidHex: '#cffafe', endHex: '#e0f2fe', isLight: true },
+  { id: 'lilac-haze', label: 'Lilac Haze', bg: 'linear-gradient(90deg, #f3e8ff 0%, #fae8ff 100%)', solidHex: '#f3e8ff', endHex: '#fae8ff', isLight: true },
+  { id: 'peach-glow', label: 'Peach Glow', bg: 'linear-gradient(90deg, #ffedd5 0%, #ffe4e6 100%)', solidHex: '#ffedd5', endHex: '#ffe4e6', isLight: true },
+  { id: 'silver-frost', label: 'Silver Frost', bg: 'linear-gradient(90deg, #f1f5f9 0%, #e2e8f0 100%)', solidHex: '#f1f5f9', endHex: '#e2e8f0', isLight: true },
+  { id: 'deep-plum', label: 'Deep Plum', bg: 'linear-gradient(90deg, #2e1b4b 0%, #3b2063 100%)', solidHex: '#2e1b4b', endHex: '#3b2063', isLight: false },
+  { id: 'midnight-blue', label: 'Midnight Blue', bg: 'linear-gradient(90deg, #172554 0%, #1e3a8a 100%)', solidHex: '#172554', endHex: '#1e3a8a', isLight: false },
+  { id: 'slate-mist', label: 'Slate Mist', bg: 'linear-gradient(90deg, #1e293b 0%, #334155 100%)', solidHex: '#1e293b', endHex: '#334155', isLight: false },
+  { id: 'emerald-dusk', label: 'Emerald Dusk', bg: 'linear-gradient(90deg, #064e3b 0%, #065f46 100%)', solidHex: '#064e3b', endHex: '#065f46', isLight: false },
+  { id: 'violet-tint', label: 'Violet Tint', bg: 'linear-gradient(90deg, #3b0764 0%, #4c1d95 100%)', solidHex: '#3b0764', endHex: '#4c1d95', isLight: false },
+  { id: 'crimson-dusk', label: 'Crimson Dusk', bg: 'linear-gradient(90deg, #4c0519 0%, #881337 100%)', solidHex: '#4c0519', endHex: '#881337', isLight: false },
+  { id: 'oceanic', label: 'Oceanic', bg: 'linear-gradient(90deg, #0c4a6e 0%, #155e75 100%)', solidHex: '#0c4a6e', endHex: '#155e75', isLight: false },
+  { id: 'charcoal-silk', label: 'Charcoal Silk', bg: 'linear-gradient(90deg, #27272a 0%, #3f3f46 100%)', solidHex: '#27272a', endHex: '#3f3f46', isLight: false },
+  { id: 'indigo-haze', label: 'Indigo Haze', bg: 'linear-gradient(90deg, #1e1b4b 0%, #312e81 100%)', solidHex: '#1e1b4b', endHex: '#312e81', isLight: false },
+];
+
+export const SEARCH_ENGINES: {
+  id: SearchEngineId;
+  label: string;
+  urlTemplate: string | null;
+}[] = [
+  { id: 'None', label: 'None (Local / Off)', urlTemplate: null },
+  { id: 'Google', label: 'Google', urlTemplate: 'https://www.google.com/search?q={q}' },
+  { id: 'DuckDuckGo', label: 'DuckDuckGo', urlTemplate: 'https://duckduckgo.com/?q={q}' },
+  { id: 'Yandex', label: 'Yandex', urlTemplate: 'https://yandex.com/search/?text={q}' },
+  { id: 'Bing', label: 'Bing', urlTemplate: 'https://www.bing.com/search?q={q}' },
+  { id: 'Yahoo', label: 'Yahoo', urlTemplate: 'https://search.yahoo.com/search?p={q}' },
+  { id: 'Brave', label: 'Brave Search', urlTemplate: 'https://search.brave.com/search?q={q}' },
+  { id: 'Startpage', label: 'Startpage', urlTemplate: 'https://www.startpage.com/do/search?q={q}' },
+  { id: 'Volt Index', label: 'Volt Index', urlTemplate: 'volt://search?q={q}' },
+];
+
+export const BOOKMARK_BAR_FONTS: {
+  id: 'system' | 'condensed' | 'compact-sans' | 'mono' | 'grotesque';
+  label: string;
+  fontFamily: string;
+}[] = [
+  { id: 'system', label: 'System UI', fontFamily: 'var(--font-sans)' },
+  { id: 'condensed', label: 'Condensed Horizontal', fontFamily: '"Bahnschrift Condensed", "Arial Narrow", "Roboto Condensed", sans-serif' },
+  { id: 'compact-sans', label: 'Compact Sans', fontFamily: '"Segoe UI", "Inter", system-ui, sans-serif' },
+  { id: 'grotesque', label: 'Clean Grotesque', fontFamily: '"Tahoma", "Verdana", sans-serif' },
+  { id: 'mono', label: 'Mono Compact', fontFamily: '"Consolas", "Cascadia Mono", monospace' },
+];
+
+export const BOOKMARK_BAR_COLORS: {
+  id: 'theme' | 'tray' | 'white' | 'lavender' | 'ice' | 'slate';
+  label: string;
+  bg: string;
+  isLight: boolean;
+}[] = [
+  { id: 'theme', label: 'Theme Toolbar', bg: 'var(--chrome-toolbar)', isLight: true },
+  { id: 'tray', label: 'Match Tab Tray', bg: 'var(--chrome-tray)', isLight: true },
+  { id: 'white', label: 'Crisp White', bg: '#ffffff', isLight: true },
+  { id: 'lavender', label: 'Soft Lavender', bg: '#efeafd', isLight: true },
+  { id: 'ice', label: 'Ice Blue', bg: '#e8f1fc', isLight: true },
+  { id: 'slate', label: 'Dark Slate', bg: '#1e2430', isLight: false },
 ];
 
 export const OMNIBOX_BORDER_PRESETS: {
@@ -252,19 +405,22 @@ export const OMNIBOX_BORDER_PRESETS: {
 ];
 
 export const DEFAULT_SETTINGS: BrowserSettings = {
-  theme: 'dark',
-  colorScheme: 'modern-dark',
+  theme: 'light',
+  colorScheme: 'chrome-light',
   tabLayout: 'horizontal',
   tabShape: 'chrome-refresh',
-  tabBorders: true,
-  toolbarBorders: 'bottom',
+  tabBorders: false,
+  toolbarBorders: 'none',
   showBookmarkBar: true,
   omniboxBorder: 'theme',
+  activeTabOpacity: 1,
+  inactiveTabOpacity: 1,
   sidebarCollapsed: false,
   shieldLevel: 'strict',
   autoSuspendTabs: true,
   webGpuAcceleration: true,
-  searchEngine: 'Volt Index',
+  pinchToZoom: true,
+  searchEngine: 'None',
   readerFontSize: 'md',
   readerWidth: 'standard',
   startupBehavior: 'ask',

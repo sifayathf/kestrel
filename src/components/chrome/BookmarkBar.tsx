@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, Clock, Folder, FolderPlus, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { BOOKMARK_BAR_COLORS, BOOKMARK_BAR_FONTS } from '../../data/browserSeed';
 import { ViewportRect } from '../../lib/kestrelBridge';
 import { BookmarkItem, BrowserSettings } from '../../types/browser';
 import { FaviconIcon } from '../FaviconIcon';
@@ -120,16 +121,47 @@ export function BookmarkBar({
     setCreatingSubFolder(false);
   };
 
+  const barHeight = Math.max(18, Math.min(36, settings.bookmarkBarHeight ?? 24));
+  const verticalOffset = settings.bookmarkBarVerticalOffset ?? -0.5;
+  const fontPreset = BOOKMARK_BAR_FONTS.find((f) => f.id === (settings.bookmarkBarFont ?? 'system'));
+  const fontFamily = fontPreset?.fontFamily ?? 'var(--font-sans)';
+  const fontSize = settings.bookmarkBarFontSize ?? 11;
+
+  const colorPresetId = settings.bookmarkBarColor ?? 'theme';
+  const colorPreset = BOOKMARK_BAR_COLORS.find((c) => c.id === colorPresetId);
+  const bgStyle =
+    colorPresetId === 'custom'
+      ? settings.bookmarkBarCustomColor || 'var(--chrome-toolbar)'
+      : colorPreset?.bg ?? 'var(--chrome-toolbar)';
+
+  const textMode = settings.bookmarkBarTextColor ?? 'auto';
+  const customTextColor =
+    textMode === 'custom'
+      ? settings.bookmarkBarCustomTextColor || '#18181b'
+      : textMode === 'dark'
+        ? '#18181b'
+        : textMode === 'light'
+          ? '#f4f4f5'
+          : colorPresetId === 'slate'
+            ? '#f4f4f5'
+            : colorPresetId === 'white' || colorPresetId === 'lavender' || colorPresetId === 'ice'
+              ? '#27272a'
+              : undefined;
+
   return (
     <div
       ref={barRef}
       role="navigation"
       aria-label="Bookmarks bar"
       style={{
-        backgroundColor: 'var(--chrome-toolbar)',
+        height: `${barHeight}px`,
+        backgroundColor: bgStyle,
         borderColor: showBottomBorder ? 'var(--chrome-border)' : 'transparent',
+        fontFamily,
+        fontSize: `${fontSize}px`,
+        ...(customTextColor ? { color: customTextColor } : {}),
       }}
-      className={`relative h-[24px] shrink-0 flex items-center justify-between gap-2 px-2 select-none z-20 ${
+      className={`relative shrink-0 flex items-center justify-between gap-2 px-2 select-none z-20 ${
         showBottomBorder ? 'border-b' : ''
       }`}
     >
@@ -143,14 +175,19 @@ export function BookmarkBar({
                 type="button"
                 onClick={(e) => handleOpenFolder(bm.id, e.currentTarget)}
                 title={`Folder: ${bm.title}`}
-                className={`h-[22px] inline-flex items-center gap-1.5 px-2 rounded-full text-[12px] font-normal transition-colors shrink-0 max-w-[172px] ${
+                className={`h-[calc(100%-4px)] inline-flex items-center px-2 rounded-full font-normal leading-[1.2] transition-colors shrink-0 max-w-[172px] ${
                   isOpen
-                    ? 'bg-black/[0.08] dark:bg-white/[0.14] text-zinc-950 dark:text-white'
-                    : 'text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
-                }`}
+                    ? 'bg-black/[0.08] dark:bg-white/[0.14]'
+                    : 'hover:bg-black/5 dark:hover:bg-white/10'
+                } ${!customTextColor ? 'text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white' : ''}`}
               >
-                <Folder className="w-3.5 h-3.5 shrink-0 text-amber-500 dark:text-amber-400" />
-                <span className="truncate leading-[1.45] py-[1px]">{bm.title}</span>
+                <span
+                  style={{ transform: `translateY(${verticalOffset}px)` }}
+                  className="inline-flex items-center gap-1.5 min-w-0"
+                >
+                  <Folder className="w-3.5 h-3.5 shrink-0 text-amber-500 dark:text-amber-400" />
+                  <span className="truncate leading-[1.2]">{bm.title}</span>
+                </span>
               </button>
             );
           }
@@ -165,14 +202,19 @@ export function BookmarkBar({
                 onNavigate(bm.url);
               }}
               title={`${bm.title} (${bm.url})`}
-              className={`h-[22px] inline-flex items-center gap-1.5 px-2 rounded-full text-[12px] font-normal transition-colors shrink-0 max-w-[172px] ${
+              className={`h-[calc(100%-4px)] inline-flex items-center px-2 rounded-full font-normal leading-[1.2] transition-colors shrink-0 max-w-[172px] ${
                 isCurrent
-                  ? 'bg-black/[0.06] dark:bg-white/[0.10] text-zinc-950 dark:text-white'
-                  : 'text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
-              }`}
+                  ? 'bg-black/[0.06] dark:bg-white/[0.10]'
+                  : 'hover:bg-black/5 dark:hover:bg-white/10'
+              } ${!customTextColor ? 'text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white' : ''}`}
             >
-              <FaviconIcon kind={bm.faviconKind} url={bm.url} className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate leading-[1.45] py-[1px]">{bm.title}</span>
+              <span
+                style={{ transform: `translateY(${verticalOffset}px)` }}
+                className="inline-flex items-center gap-1.5 min-w-0"
+              >
+                <FaviconIcon kind={bm.faviconKind} url={bm.url} className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate leading-[1.2]">{bm.title}</span>
+              </span>
             </button>
           );
         })}
@@ -182,10 +224,17 @@ export function BookmarkBar({
             type="button"
             onClick={onToggleBookmark}
             title="Bookmark current page"
-            className="h-[22px] inline-flex items-center gap-1 px-2 rounded-full text-[12px] font-normal text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
+            className={`h-[calc(100%-4px)] inline-flex items-center px-2 rounded-full font-normal leading-[1.2] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0 ${
+              !customTextColor ? 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100' : 'opacity-80 hover:opacity-100'
+            }`}
           >
-            <Plus className="w-3 h-3 shrink-0" />
-            <span className="leading-[1.45] py-[1px]">Add</span>
+            <span
+              style={{ transform: `translateY(${verticalOffset}px)` }}
+              className="inline-flex items-center gap-1"
+            >
+              <Plus className="w-3 h-3 shrink-0" />
+              <span className="leading-[1.2]">Add</span>
+            </span>
           </button>
         )}
       </div>
@@ -199,20 +248,34 @@ export function BookmarkBar({
             setCreatingRootFolder((v) => !v);
           }}
           title="New bookmark folder"
-          className="h-[22px] inline-flex items-center gap-1 px-2 rounded-full text-[12px] font-normal text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
+          className={`h-[calc(100%-4px)] inline-flex items-center px-2 rounded-full font-normal leading-[1.2] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0 ${
+            !customTextColor ? 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white' : 'opacity-85 hover:opacity-100'
+          }`}
         >
-          <FolderPlus className="w-3 h-3 shrink-0" />
-          <span className="hidden sm:inline leading-[1.45] py-[1px]">New folder</span>
+          <span
+            style={{ transform: `translateY(${verticalOffset}px)` }}
+            className="inline-flex items-center gap-1"
+          >
+            <FolderPlus className="w-3 h-3 shrink-0" />
+            <span className="hidden sm:inline leading-[1.2]">New folder</span>
+          </span>
         </button>
 
         <button
           type="button"
           onClick={() => onNavigate('volt://history')}
           title="Browsing History"
-          className="h-[22px] inline-flex items-center gap-1 px-2 rounded-full text-[12px] font-normal text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
+          className={`h-[calc(100%-4px)] inline-flex items-center px-2 rounded-full font-normal leading-[1.2] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0 ${
+            !customTextColor ? 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white' : 'opacity-85 hover:opacity-100'
+          }`}
         >
-          <Clock className="w-3 h-3 shrink-0" />
-          <span className="hidden sm:inline leading-[1.45] py-[1px]">History</span>
+          <span
+            style={{ transform: `translateY(${verticalOffset}px)` }}
+            className="inline-flex items-center gap-1"
+          >
+            <Clock className="w-3 h-3 shrink-0" />
+            <span className="hidden sm:inline leading-[1.2]">History</span>
+          </span>
         </button>
 
         <button

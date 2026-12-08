@@ -10,6 +10,8 @@ import {
   Eye,
   EyeOff,
   Gauge,
+  Maximize2,
+  Minus,
   Moon,
   PanelLeft,
   Plus,
@@ -56,6 +58,12 @@ interface CommandPaletteProps {
   onToggleTheme: () => void;
   onTogglePerformanceMode: () => void;
   onSuspendBackground: () => void;
+  zoomLevel: number;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onResetZoom: () => void;
+  onToggleFullscreen: () => void;
+  onOpenFind: () => void;
   onMenuRectChange?: (rect: ViewportRect | null) => void;
 }
 
@@ -80,6 +88,12 @@ export function CommandPalette({
   onToggleTheme,
   onTogglePerformanceMode,
   onSuspendBackground,
+  zoomLevel,
+  onZoomIn,
+  onZoomOut,
+  onResetZoom,
+  onToggleFullscreen,
+  onOpenFind,
   onMenuRectChange,
 }: CommandPaletteProps) {
   const [query, setQuery] = useState('');
@@ -174,10 +188,17 @@ export function CommandPalette({
         run: onToggleBookmark,
       },
       {
+        id: 'act-find',
+        label: 'Find in page',
+        group: 'Menu',
+        dividerBefore: true,
+        shortcut: 'Ctrl+F',
+        run: onOpenFind,
+      },
+      {
         id: 'act-split',
         label: splitView ? 'Close split view' : 'Split view',
         group: 'Menu',
-        dividerBefore: true,
         shortcut: '⌘\\',
         run: onToggleSplitView,
       },
@@ -302,6 +323,7 @@ export function CommandPalette({
     onToggleTheme,
     onTogglePerformanceMode,
     onSuspendBackground,
+    onOpenFind,
     onNavigate,
   ]);
 
@@ -328,6 +350,8 @@ export function CommandPalette({
         ) : (
           <Eye className="w-4 h-4 text-zinc-500 dark:text-zinc-300" />
         );
+      case 'act-find':
+        return <Search className="w-4 h-4 text-zinc-500 dark:text-zinc-300" />;
       case 'act-split':
         return <Columns2 className="w-4 h-4 text-zinc-500 dark:text-zinc-300" />;
       case 'act-reader':
@@ -407,6 +431,56 @@ export function CommandPalette({
           className="flex-1 min-w-0 bg-transparent text-[13px] leading-[1.4] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none"
         />
       </div>
+
+      {/* Chrome-style Zoom Row */}
+      {!query.trim() && (
+        <div className="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-zinc-200/80 dark:border-zinc-700/70">
+          <span className="text-[13px] text-zinc-800 dark:text-zinc-200">Zoom</span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onZoomOut}
+              disabled={zoomLevel <= 0.25}
+              title="Zoom out (Ctrl+-)"
+              aria-label="Zoom out"
+              className="w-7 h-7 flex items-center justify-center rounded-md border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-40 transition-colors"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onResetZoom}
+              title="Reset zoom (Ctrl+0)"
+              className="min-w-[48px] h-7 px-1.5 flex items-center justify-center rounded-md text-[12px] font-mono tabular-nums text-zinc-700 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+            >
+              {Math.round(zoomLevel * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={onZoomIn}
+              disabled={zoomLevel >= 3.0}
+              title="Zoom in (Ctrl+=)"
+              aria-label="Zoom in"
+              className="w-7 h-7 flex items-center justify-center rounded-md border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10 disabled:opacity-40 transition-colors"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+            <div className="w-px h-4 bg-zinc-200 dark:bg-zinc-700 mx-0.5" />
+            <button
+              type="button"
+              onClick={() => {
+                onToggleFullscreen();
+                onClose();
+              }}
+              title="Full screen (F11)"
+              aria-label="Toggle full screen"
+              className="w-7 h-7 flex items-center justify-center rounded-md text-zinc-600 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Menu List */}
       <div className="flex-1 overflow-y-auto py-1.5">

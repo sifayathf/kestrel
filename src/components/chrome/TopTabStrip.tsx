@@ -1,9 +1,75 @@
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { sendToHost } from '../../lib/kestrelBridge';
+import { INACTIVE_TAB_GRADIENTS } from '../../data/browserSeed';
+import { sendToHost, isNativeHost } from '../../lib/kestrelBridge';
 import { BrowserSettings, BrowserTab, TabShape } from '../../types/browser';
 import { FaviconIcon } from '../FaviconIcon';
 import { KestrelLogo } from '../KestrelLogo';
+
+function isLightHexColor(hex?: string): boolean {
+  if (!hex) return false;
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  // Relative luminance heuristic for crisp text contrast
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62;
+}
+
+function getActiveGradientTextMode(settings: BrowserSettings): 'none' | 'light-bg' | 'dark-bg' {
+  const grad = settings.activeTabGradient;
+  if (!grad || grad === 'none') return 'none';
+  if (
+    grad === 'pastel-orchid' ||
+    grad === 'pastel-sky' ||
+    grad === 'pastel-warm' ||
+    grad === 'pastel-mint' ||
+    grad === 'pastel-blue' ||
+    grad === 'pastel-coral'
+  ) {
+    return 'light-bg';
+  }
+  if (grad === 'custom') {
+    const samples = [
+      settings.customGradientFrom || '#7c5cff',
+      ...(settings.customGradientMid ? [settings.customGradientMid] : []),
+      settings.customGradientTo || '#ec4899',
+    ];
+    const lightCount = samples.filter((c) => isLightHexColor(c)).length;
+    return lightCount >= Math.ceil(samples.length / 2) ? 'light-bg' : 'dark-bg';
+  }
+  return 'dark-bg';
+}
+
+function getInactiveCustomTextClass(settings: BrowserSettings): string {
+  const gradId = settings.inactiveTabGradient;
+  if (gradId && gradId !== 'none') {
+    if (gradId === 'custom') {
+      const samples = [
+        settings.customInactiveGradientFrom || '#ede9fe',
+        ...(settings.customInactiveGradientMid ? [settings.customInactiveGradientMid] : []),
+        settings.customInactiveGradientTo || '#fce7f3',
+      ];
+      const lightCount = samples.filter((c) => isLightHexColor(c)).length;
+      return lightCount >= Math.ceil(samples.length / 2)
+        ? 'text-zinc-800 hover:text-zinc-950'
+        : 'text-zinc-200 hover:text-white';
+    }
+    const preset = INACTIVE_TAB_GRADIENTS.find((g) => g.id === gradId);
+    if (preset) {
+      return preset.isLight
+        ? 'text-zinc-800 hover:text-zinc-950'
+        : 'text-zinc-200 hover:text-white';
+    }
+  }
+  if (settings.inactiveTabStyle === 'custom' && settings.customInactiveTabColor) {
+    return isLightHexColor(settings.customInactiveTabColor)
+      ? 'text-zinc-800 hover:text-zinc-950'
+      : 'text-zinc-200 hover:text-white';
+  }
+  return 'text-zinc-700 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-zinc-100';
+}
 
 interface TopTabStripProps {
   tabs: BrowserTab[];
@@ -275,7 +341,7 @@ export function TopTabStrip({
             Incognito
           </span>
         )}
-        {windowCount > 1 && (
+        {!isNativeHost() && windowCount > 1 && (
           <button
             type="button"
             onClick={onCycleWindow}
@@ -301,6 +367,9 @@ export function TopTabStrip({
               : 'volt-tab-inactive';
 
           const borderColor = isActive ? 'var(--chrome-tab-active-border)' : 'var(--chrome-tab-border)';
+          const showTabBorder = settings.tabBorders || (isActive && bottomLineMode === 'full-width');
+          const activeGradTextMode = isActive ? getActiveGradientTextMode(settings) : 'none';
+          const inactiveTextClass = getInactiveCustomTextClass(settings);
 
           // Overlap curved/slanted caps so tabs leave only a tight subtle space with zero U-shaped pit
           const overlapClass =
@@ -366,28 +435,30 @@ export function TopTabStrip({
                   side="left"
                   shape={settings.tabShape}
                   isActive={isActive}
-                  showBorder={settings.tabBorders}
+                  showBorder={showTabBorder}
                 />
               )}
 
               <div
                 style={{
-                  borderColor: settings.tabBorders ? borderColor : 'transparent',
+                  borderColor: showTabBorder ? borderColor : 'transparent',
                 }}
                 className={`volt-tab-fill relative flex-1 min-w-0 flex items-center gap-1.5 transition-colors duration-100 ${
                   hasWaveCaps
-                    ? settings.tabBorders
+                    ? showTabBorder
                       ? 'border-t pl-1 pr-0.5'
                       : 'pl-1 pr-0.5'
-                    : `${getRoundedTopClass()} ${settings.tabBorders ? 'border-t border-x' : ''}`
+                    : `${getRoundedTopClass()} ${showTabBorder ? 'border-t border-x' : ''}`
                 } ${
                   isActive
-                    ? settings.activeTabGradient && settings.activeTabGradient !== 'none'
+                    ? activeGradTextMode === 'dark-bg'
                       ? 'text-white font-medium'
-                      : 'text-zinc-900 dark:text-zinc-50 font-medium'
+                      : activeGradTextMode === 'light-bg'
+                        ? 'text-zinc-900 font-medium'
+                        : 'text-zinc-900 dark:text-zinc-50 font-medium'
                     : isSecondary
                       ? 'text-zinc-800 dark:text-zinc-200 font-normal'
-                      : 'text-zinc-700 dark:text-zinc-300/90 group-hover:text-zinc-900 dark:group-hover:text-white font-normal'
+                      : `${inactiveTextClass} font-normal`
                 }`}
               >
                 <span className="inline-flex items-center justify-center w-3.5 h-3.5 shrink-0">
@@ -415,9 +486,11 @@ export function TopTabStrip({
                   aria-label={`Close ${t.title}`}
                   title="Close tab"
                   className={`w-3.5 h-3.5 rounded-full flex items-center justify-center shrink-0 disabled:opacity-25 disabled:pointer-events-none transition-colors ${
-                    isActive && settings.activeTabGradient && settings.activeTabGradient !== 'none'
+                    activeGradTextMode === 'dark-bg'
                       ? 'text-white/80 hover:text-white hover:bg-white/20'
-                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/10 dark:hover:bg-white/15'
+                      : activeGradTextMode === 'light-bg'
+                        ? 'text-zinc-700 hover:text-zinc-950 hover:bg-black/10'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-black/10 dark:hover:bg-white/15'
                   }`}
                 >
                   <X className="w-2.5 h-2.5" />
@@ -429,7 +502,7 @@ export function TopTabStrip({
                   side="right"
                   shape={settings.tabShape}
                   isActive={isActive}
-                  showBorder={settings.tabBorders}
+                  showBorder={showTabBorder}
                 />
               )}
             </div>

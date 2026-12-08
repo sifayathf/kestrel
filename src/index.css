@@ -10,11 +10,11 @@
 /* Modern Dark (Default — Deep Plum Indigo) */
 :root,
 :root[data-volt-scheme="modern-dark"] {
-  --chrome-tray: #1b112e;
-  --chrome-tab-inactive: #23173b;
-  --chrome-tab-inactive-hover: #322252;
-  --chrome-tab-secondary: #291c44;
-  --chrome-toolbar: #2b2042;
+  --chrome-tray: #120b1f;
+  --chrome-tab-inactive: #2b1e48;
+  --chrome-tab-inactive-hover: #38275c;
+  --chrome-tab-secondary: #2d1f4a;
+  --chrome-toolbar: #332650;
   --chrome-omnibox: #3a3054;
   --chrome-omnibox-focus: #261c3c;
   --chrome-border: #4b3b6e;
@@ -27,11 +27,11 @@
 
 /* Google Chrome Official Dark Mode */
 :root[data-volt-scheme="chrome-dark"] {
-  --chrome-tray: #1e1f22;
-  --chrome-tab-inactive: #27292d;
-  --chrome-tab-inactive-hover: #32353b;
-  --chrome-tab-secondary: #2f3136;
-  --chrome-toolbar: #35363a;
+  --chrome-tray: #141518;
+  --chrome-tab-inactive: #2f323b;
+  --chrome-tab-inactive-hover: #3b3f4a;
+  --chrome-tab-secondary: #303238;
+  --chrome-toolbar: #393b40;
   --chrome-omnibox: #202124;
   --chrome-omnibox-focus: #202124;
   --chrome-border: #51545a;
@@ -44,11 +44,11 @@
 
 /* Dark Slate Blue */
 :root[data-volt-scheme="slate"] {
-  --chrome-tray: #10151f;
-  --chrome-tab-inactive: #171e2b;
-  --chrome-tab-inactive-hover: #222c3e;
-  --chrome-tab-secondary: #1f2737;
-  --chrome-toolbar: #28303f;
+  --chrome-tray: #0a0e16;
+  --chrome-tab-inactive: #212c3f;
+  --chrome-tab-inactive-hover: #2c3a52;
+  --chrome-tab-secondary: #222c40;
+  --chrome-toolbar: #2c3648;
   --chrome-omnibox: #1b222e;
   --chrome-omnibox-focus: #1f2736;
   --chrome-border: #4b5b78;
@@ -61,11 +61,11 @@
 
 /* Dark Twilight */
 :root[data-volt-scheme="twilight"] {
-  --chrome-tray: #181326;
-  --chrome-tab-inactive: #211a34;
-  --chrome-tab-inactive-hover: #2e2547;
-  --chrome-tab-secondary: #28203f;
-  --chrome-toolbar: #2d2442;
+  --chrome-tray: #0f0b1a;
+  --chrome-tab-inactive: #2a2142;
+  --chrome-tab-inactive-hover: #382c57;
+  --chrome-tab-secondary: #2b2245;
+  --chrome-toolbar: #32284a;
   --chrome-omnibox: #201933;
   --chrome-omnibox-focus: #251d3b;
   --chrome-border: #584880;
@@ -78,10 +78,10 @@
 
 /* Google Chrome Ice Blue Light (Material Refresh) */
 :root[data-volt-scheme="chrome-light"] {
-  --chrome-tray: #dfe7f5;
-  --chrome-tab-inactive: #d4def0;
-  --chrome-tab-inactive-hover: #eaeff9;
-  --chrome-tab-secondary: #eef3fc;
+  --chrome-tray: #c2cfe6;
+  --chrome-tab-inactive: #f1f5fc;
+  --chrome-tab-inactive-hover: #fafcff;
+  --chrome-tab-secondary: #edf2fa;
   --chrome-toolbar: #ffffff;
   --chrome-omnibox: #edf1f8;
   --chrome-omnibox-focus: #ffffff;
@@ -95,10 +95,10 @@
 
 /* Google Chrome Silver Classic Light */
 :root[data-volt-scheme="chrome-classic-light"] {
-  --chrome-tray: #d8dee9;
-  --chrome-tab-inactive: #e3e8f0;
-  --chrome-tab-inactive-hover: #f1f4f9;
-  --chrome-tab-secondary: #edf1f7;
+  --chrome-tray: #c9d1df;
+  --chrome-tab-inactive: #ecf0f8;
+  --chrome-tab-inactive-hover: #f5f7fc;
+  --chrome-tab-secondary: #ebeff6;
   --chrome-toolbar: #f7f9fc;
   --chrome-omnibox: #ffffff;
   --chrome-omnibox-focus: #ffffff;
@@ -112,9 +112,9 @@
 
 /* Google Chrome Mint Light */
 :root[data-volt-scheme="chrome-mint"] {
-  --chrome-tray: #d8ede5;
-  --chrome-tab-inactive: #cce5db;
-  --chrome-tab-inactive-hover: #e5f4ee;
+  --chrome-tray: #c6e2d7;
+  --chrome-tab-inactive: #eaf6f1;
+  --chrome-tab-inactive-hover: #f4fbf8;
   --chrome-tab-secondary: #ebf6f1;
   --chrome-toolbar: #ffffff;
   --chrome-omnibox: #edf6f2;
@@ -129,9 +129,9 @@
 
 /* Google Chrome Lavender Light */
 :root[data-volt-scheme="chrome-lavender"] {
-  --chrome-tray: #e5e0f7;
-  --chrome-tab-inactive: #dbd4f2;
-  --chrome-tab-inactive-hover: #efeaf9;
+  --chrome-tray: #d6cef0;
+  --chrome-tab-inactive: #f0ecfc;
+  --chrome-tab-inactive-hover: #f8f6fe;
   --chrome-tab-secondary: #f2eefb;
   --chrome-toolbar: #ffffff;
   --chrome-omnibox: #f1eef9;
@@ -146,9 +146,9 @@
 
 /* Google Chrome Rose Light */
 :root[data-volt-scheme="chrome-rose"] {
-  --chrome-tray: #f6e2e6;
-  --chrome-tab-inactive: #eed5da;
-  --chrome-tab-inactive-hover: #faecef;
+  --chrome-tray: #eccfd5;
+  --chrome-tab-inactive: #faedf0;
+  --chrome-tab-inactive-hover: #fdf5f7;
   --chrome-tab-secondary: #fbf0f2;
   --chrome-toolbar: #ffffff;
   --chrome-omnibox: #f9eff1;
@@ -163,9 +163,9 @@
 
 /* Google Chrome Warm Sand Light */
 :root[data-volt-scheme="chrome-sand"] {
-  --chrome-tray: #efece6;
-  --chrome-tab-inactive: #e5e0d8;
-  --chrome-tab-inactive-hover: #f5f3ee;
+  --chrome-tray: #e0dbd1;
+  --chrome-tab-inactive: #f7f4ef;
+  --chrome-tab-inactive-hover: #fbfaf7;
   --chrome-tab-secondary: #f6f4f0;
   --chrome-toolbar: #ffffff;
   --chrome-omnibox: #f4f2ee;
@@ -176,6 +176,108 @@
   --chrome-tab-active-glow: rgba(121, 85, 72, 0.25);
   --chrome-omnibox-border: #bfb6a7;
   --chrome-omnibox-focus-border: #795548;
+}
+
+/* Midnight Emerald Dark */
+:root[data-volt-scheme="midnight-emerald"] {
+  --chrome-tray: #081814;
+  --chrome-tab-inactive: #112b23;
+  --chrome-tab-inactive-hover: #183b31;
+  --chrome-tab-secondary: #143229;
+  --chrome-toolbar: #123027;
+  --chrome-omnibox: #0d221c;
+  --chrome-omnibox-focus: #102821;
+  --chrome-border: #1e4d3f;
+  --chrome-tab-border: #255e4d;
+  --chrome-tab-active-border: #34d399;
+  --chrome-tab-active-glow: rgba(52, 211, 153, 0.45);
+  --chrome-omnibox-border: #286654;
+  --chrome-omnibox-focus-border: #34d399;
+}
+
+/* Obsidian Rose Dark */
+:root[data-volt-scheme="obsidian-rose"] {
+  --chrome-tray: #1a0e15;
+  --chrome-tab-inactive: #2d1824;
+  --chrome-tab-inactive-hover: #3b2030;
+  --chrome-tab-secondary: #331c29;
+  --chrome-toolbar: #2f1926;
+  --chrome-omnibox: #22111b;
+  --chrome-omnibox-focus: #291521;
+  --chrome-border: #522d42;
+  --chrome-tab-border: #633650;
+  --chrome-tab-active-border: #fb7185;
+  --chrome-tab-active-glow: rgba(251, 113, 133, 0.45);
+  --chrome-omnibox-border: #6b3b57;
+  --chrome-omnibox-focus-border: #fb7185;
+}
+
+/* Amber Dusk Dark */
+:root[data-volt-scheme="amber-dusk"] {
+  --chrome-tray: #19130c;
+  --chrome-tab-inactive: #2b2115;
+  --chrome-tab-inactive-hover: #382b1c;
+  --chrome-tab-secondary: #312518;
+  --chrome-toolbar: #2d2216;
+  --chrome-omnibox: #20180f;
+  --chrome-omnibox-focus: #261c12;
+  --chrome-border: #4f3c26;
+  --chrome-tab-border: #61492f;
+  --chrome-tab-active-border: #fbbf24;
+  --chrome-tab-active-glow: rgba(251, 191, 36, 0.42);
+  --chrome-omnibox-border: #695033;
+  --chrome-omnibox-focus-border: #fbbf24;
+}
+
+/* Google Chrome Sky Light */
+:root[data-volt-scheme="chrome-sky"] {
+  --chrome-tray: #c6e2f4;
+  --chrome-tab-inactive: #eaf6fd;
+  --chrome-tab-inactive-hover: #f5fbff;
+  --chrome-tab-secondary: #eff8fe;
+  --chrome-toolbar: #ffffff;
+  --chrome-omnibox: #ebf5fc;
+  --chrome-omnibox-focus: #ffffff;
+  --chrome-border: #b5d8ee;
+  --chrome-tab-border: #78b3d9;
+  --chrome-tab-active-border: #0284c7;
+  --chrome-tab-active-glow: rgba(2, 132, 199, 0.28);
+  --chrome-omnibox-border: #8dc2e3;
+  --chrome-omnibox-focus-border: #0284c7;
+}
+
+/* Google Chrome Peach Light */
+:root[data-volt-scheme="chrome-peach"] {
+  --chrome-tray: #f2d8c5;
+  --chrome-tab-inactive: #fcf1e8;
+  --chrome-tab-inactive-hover: #fef8f4;
+  --chrome-tab-secondary: #fdf5ee;
+  --chrome-toolbar: #ffffff;
+  --chrome-omnibox: #faf0e8;
+  --chrome-omnibox-focus: #ffffff;
+  --chrome-border: #e6c6b0;
+  --chrome-tab-border: #cc9a78;
+  --chrome-tab-active-border: #ea580c;
+  --chrome-tab-active-glow: rgba(234, 88, 12, 0.25);
+  --chrome-omnibox-border: #dbb092;
+  --chrome-omnibox-focus-border: #ea580c;
+}
+
+/* Google Chrome Sage Light */
+:root[data-volt-scheme="chrome-sage"] {
+  --chrome-tray: #cfe0cf;
+  --chrome-tab-inactive: #eff6ef;
+  --chrome-tab-inactive-hover: #f7fbf7;
+  --chrome-tab-secondary: #f2f8f2;
+  --chrome-toolbar: #ffffff;
+  --chrome-omnibox: #edf4ed;
+  --chrome-omnibox-focus: #ffffff;
+  --chrome-border: #bed3be;
+  --chrome-tab-border: #82a882;
+  --chrome-tab-active-border: #15803d;
+  --chrome-tab-active-glow: rgba(21, 128, 61, 0.26);
+  --chrome-omnibox-border: #97ba97;
+  --chrome-omnibox-focus-border: #15803d;
 }
 
 /* Customizable Address Bar Border Color Overrides */
@@ -326,9 +428,116 @@
   --chrome-tab-active-cap-right: #a21caf;
 }
 
+/* Orchid Pink (inspired by vibrant purple-to-pink 3-stop gradient) */
+:root[data-tab-gradient="orchid-pink"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #7c5cff 0%, #b845d6 52%, #ec4899 100%);
+  --chrome-tab-active-cap-left: #7c5cff;
+  --chrome-tab-active-cap-right: #ec4899;
+}
+:root.dark[data-tab-gradient="orchid-pink"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #6d4aff 0%, #a83bc7 52%, #db2777 100%);
+  --chrome-tab-active-cap-left: #6d4aff;
+  --chrome-tab-active-cap-right: #db2777;
+}
+
+/* Three-Color Contrast Gradients */
+:root[data-tab-gradient="prism"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #2563eb 0%, #9333ea 50%, #ec4899 100%);
+  --chrome-tab-active-cap-left: #2563eb;
+  --chrome-tab-active-cap-right: #ec4899;
+}
+:root[data-tab-gradient="cyber"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #0ea5e9 0%, #6366f1 50%, #10b981 100%);
+  --chrome-tab-active-cap-left: #0ea5e9;
+  --chrome-tab-active-cap-right: #10b981;
+}
+:root[data-tab-gradient="ember"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #dc2626 0%, #f59e0b 52%, #ec4899 100%);
+  --chrome-tab-active-cap-left: #dc2626;
+  --chrome-tab-active-cap-right: #ec4899;
+}
+
+/* Contrast Light 3-Color Gradients (paired with crisp dark text) */
+:root[data-tab-gradient="pastel-orchid"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #dfd3ff 0%, #f5d0fe 50%, #ffd6e7 100%);
+  --chrome-tab-active-cap-left: #dfd3ff;
+  --chrome-tab-active-cap-right: #ffd6e7;
+}
+:root[data-tab-gradient="pastel-sky"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #dbeafe 0%, #cffafe 50%, #d1fae5 100%);
+  --chrome-tab-active-cap-left: #dbeafe;
+  --chrome-tab-active-cap-right: #d1fae5;
+}
+:root[data-tab-gradient="pastel-warm"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #fef3c7 0%, #fed7aa 50%, #fecdd3 100%);
+  --chrome-tab-active-cap-left: #fef3c7;
+  --chrome-tab-active-cap-right: #fecdd3;
+}
+:root[data-tab-gradient="pastel-mint"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #d1fae5 0%, #a7f3d0 50%, #bae6fd 100%);
+  --chrome-tab-active-cap-left: #d1fae5;
+  --chrome-tab-active-cap-right: #bae6fd;
+}
+:root[data-tab-gradient="pastel-blue"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #e0e7ff 0%, #dbeafe 50%, #f0f9ff 100%);
+  --chrome-tab-active-cap-left: #e0e7ff;
+  --chrome-tab-active-cap-right: #f0f9ff;
+}
+:root[data-tab-gradient="pastel-coral"] {
+  --chrome-tab-active-bg: linear-gradient(90deg, #ffe4e6 0%, #fecdd3 50%, #fde68a 100%);
+  --chrome-tab-active-cap-left: #ffe4e6;
+  --chrome-tab-active-cap-right: #fde68a;
+}
+
+/* Non-Active Tab Contrast & Surface Presets */
+:root[data-inactive-tab="tinted"] {
+  --chrome-tab-inactive: #e4defb;
+  --chrome-tab-inactive-hover: #efeafd;
+}
+:root.dark[data-inactive-tab="tinted"] {
+  --chrome-tab-inactive: #2a2245;
+  --chrome-tab-inactive-hover: #372d59;
+}
+
+:root[data-inactive-tab="frosted"] {
+  --chrome-tab-inactive: rgba(255, 255, 255, 0.62);
+  --chrome-tab-inactive-hover: rgba(255, 255, 255, 0.84);
+  --chrome-tab-inactive-blur: blur(8px);
+}
+:root.dark[data-inactive-tab="frosted"] {
+  --chrome-tab-inactive: rgba(255, 255, 255, 0.11);
+  --chrome-tab-inactive-hover: rgba(255, 255, 255, 0.18);
+  --chrome-tab-inactive-blur: blur(8px);
+}
+
+:root[data-inactive-tab="gradient"] {
+  --chrome-tab-inactive: #ffffff;
+  --chrome-tab-inactive-cap-right: #e0e7ff;
+  --chrome-tab-inactive-hover: #ffffff;
+  --chrome-tab-inactive-bg: linear-gradient(90deg, #ffffff 0%, #e0e7ff 100%);
+  --chrome-tab-inactive-bg-hover: linear-gradient(90deg, #ffffff 0%, #ebf0ff 100%);
+}
+:root.dark[data-inactive-tab="gradient"] {
+  --chrome-tab-inactive: #2f3545;
+  --chrome-tab-inactive-cap-right: #222633;
+  --chrome-tab-inactive-hover: #3a4154;
+  --chrome-tab-inactive-bg: linear-gradient(90deg, #2f3545 0%, #222633 100%);
+  --chrome-tab-inactive-bg-hover: linear-gradient(90deg, #3a4154 0%, #2b3040 100%);
+}
+
+:root[data-inactive-tab="contrast"] {
+  --chrome-tab-inactive: #f6f8fc;
+  --chrome-tab-inactive-hover: #ffffff;
+}
+:root.dark[data-inactive-tab="contrast"] {
+  --chrome-tab-inactive: #313646;
+  --chrome-tab-inactive-hover: #3e4559;
+}
+
 /* Chrome-authentic Tab Hover & State Colors */
 .volt-tab-active {
   filter: drop-shadow(0 -1px 4px var(--chrome-tab-active-glow));
+  opacity: var(--chrome-tab-active-opacity, 1);
 }
 .volt-tab-active .volt-tab-fill {
   background: var(--chrome-tab-active-bg, var(--chrome-toolbar));
@@ -347,17 +556,36 @@
   fill: var(--chrome-tab-secondary);
 }
 
+.volt-tab-inactive {
+  opacity: var(--chrome-tab-inactive-opacity, 1);
+}
 .volt-tab-inactive .volt-tab-fill {
-  background-color: var(--chrome-tab-inactive);
+  background: var(--chrome-tab-inactive-bg, var(--chrome-tab-inactive));
+  backdrop-filter: var(--chrome-tab-inactive-blur, none);
 }
 .volt-tab-inactive .volt-tab-cap {
   fill: var(--chrome-tab-inactive);
 }
+.volt-tab-inactive .volt-tab-cap-right {
+  fill: var(--chrome-tab-inactive-cap-right, var(--chrome-tab-inactive));
+}
 .volt-tab-inactive:hover .volt-tab-fill {
-  background-color: var(--chrome-tab-inactive-hover);
+  background: var(--chrome-tab-inactive-bg-hover, var(--chrome-tab-inactive-hover));
 }
 .volt-tab-inactive:hover .volt-tab-cap {
   fill: var(--chrome-tab-inactive-hover);
+}
+.volt-tab-inactive:hover .volt-tab-cap-right {
+  fill: var(--chrome-tab-inactive-cap-right, var(--chrome-tab-inactive-hover));
+}
+
+::highlight(kestrel-find-all) {
+  background-color: #fef08a;
+  color: #18181b;
+}
+::highlight(kestrel-find-active) {
+  background-color: #fb923c;
+  color: #18181b;
 }
 
 @layer base {
