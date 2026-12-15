@@ -55,6 +55,10 @@ interface CommandPaletteProps {
   onToggleSidebar: () => void;
   onToggleBookmarkBar: () => void;
   onToggleBookmark: () => void;
+  onBookmarkAllTabs?: () => void;
+  onReopenClosedTab?: () => void;
+  canReopenClosedTab?: boolean;
+  onOpenDevTools?: () => void;
   onToggleTheme: () => void;
   onTogglePerformanceMode: () => void;
   onSuspendBackground: () => void;
@@ -85,6 +89,10 @@ export function CommandPalette({
   onToggleSidebar,
   onToggleBookmarkBar,
   onToggleBookmark,
+  onBookmarkAllTabs,
+  onReopenClosedTab,
+  canReopenClosedTab = false,
+  onOpenDevTools,
   onToggleTheme,
   onTogglePerformanceMode,
   onSuspendBackground,
@@ -161,6 +169,17 @@ export function CommandPalette({
         shortcut: 'Ctrl+Shift+N',
         run: onNewIncognitoWindow,
       },
+      ...(onReopenClosedTab && canReopenClosedTab
+        ? [
+            {
+              id: 'act-reopen-tab',
+              label: 'Reopen closed tab',
+              group: 'Menu' as const,
+              shortcut: 'Ctrl+Shift+T',
+              run: onReopenClosedTab,
+            },
+          ]
+        : []),
       {
         id: 'act-history',
         label: 'History',
@@ -185,8 +204,20 @@ export function CommandPalette({
         id: 'act-bookmark-page',
         label: 'Bookmark this tab',
         group: 'Menu',
+        shortcut: 'Ctrl+D',
         run: onToggleBookmark,
       },
+      ...(onBookmarkAllTabs
+        ? [
+            {
+              id: 'act-bookmark-all',
+              label: 'Bookmark all tabs',
+              group: 'Menu' as const,
+              shortcut: 'Ctrl+Shift+D',
+              run: onBookmarkAllTabs,
+            },
+          ]
+        : []),
       {
         id: 'act-find',
         label: 'Find in page',
@@ -245,6 +276,17 @@ export function CommandPalette({
         dividerBefore: true,
         run: () => onNavigate('volt://processes'),
       },
+      ...(onOpenDevTools
+        ? [
+            {
+              id: 'act-devtools',
+              label: 'Developer tools',
+              group: 'Menu' as const,
+              shortcut: 'F12',
+              run: onOpenDevTools,
+            },
+          ]
+        : []),
       {
         id: 'act-settings',
         label: 'Settings',
@@ -320,6 +362,10 @@ export function CommandPalette({
     onToggleSidebar,
     onToggleBookmarkBar,
     onToggleBookmark,
+    onBookmarkAllTabs,
+    onReopenClosedTab,
+    canReopenClosedTab,
+    onOpenDevTools,
     onToggleTheme,
     onTogglePerformanceMode,
     onSuspendBackground,

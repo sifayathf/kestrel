@@ -7,6 +7,8 @@ export type ShieldLevel = 'standard' | 'strict' | 'off';
 export type ThemeMode = 'dark' | 'light';
 
 export type ColorSchemeId =
+  | 'default-light'
+  | 'default-dark'
   | 'modern-dark'
   | 'chrome-dark'
   | 'slate'
@@ -111,6 +113,13 @@ export interface BrowserTab {
   faviconKind: 'volt' | 'docs' | 'github' | 'dispatch' | 'process' | 'settings' | 'web';
   faviconUrl?: string;
   zoomLevel?: number;
+  lifecycleState?: 'active' | 'background' | 'suspended' | 'unloaded';
+  scrollX?: number;
+  scrollY?: number;
+  muted?: boolean;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  loadingPhase?: 'idle' | 'connecting' | 'loading' | 'dom_ready';
 }
 
 export interface BrowserWindowSession {
@@ -168,6 +177,9 @@ export interface BrowserSettings {
   bookmarkBarFontSize?: 10 | 11 | 12;
   bookmarkBarHeight?: number;
   bookmarkBarVerticalOffset?: number;
+  showSplitButton?: boolean;
+  showThemesButton?: boolean;
+  showSettingsButton?: boolean;
   omniboxBorder: OmniboxBorderId;
   activeTabGlow?: ActiveTabGlowId;
   tabStripBottomLine?: TabStripBottomLineMode;

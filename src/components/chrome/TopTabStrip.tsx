@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { INACTIVE_TAB_GRADIENTS } from '../../data/browserSeed';
 import { sendToHost, isNativeHost } from '../../lib/kestrelBridge';
@@ -84,6 +84,14 @@ interface TopTabStripProps {
   onCloseTab: (tabId: string) => void;
   onNewTab: (url?: string) => void;
   onReorderTabs: (fromId: string, toId: string) => void;
+  onDuplicateTab?: (tabId: string) => void;
+  onTogglePinTab?: (tabId: string) => void;
+  onToggleMuteTab?: (tabId: string) => void;
+  onCloseOtherTabs?: (tabId: string) => void;
+  onCloseTabsToRight?: (tabId: string) => void;
+  onReopenClosedTab?: () => void;
+  canReopenClosedTab?: boolean;
+  onReloadTab?: (tabId: string) => void;
   onCycleWindow: () => void;
   onMinimizeWindow: () => void;
   onToggleMaximizeWindow: () => void;
@@ -280,6 +288,14 @@ export function TopTabStrip({
   onCloseTab,
   onNewTab,
   onReorderTabs,
+  onDuplicateTab,
+  onTogglePinTab,
+  onToggleMuteTab,
+  onCloseOtherTabs,
+  onCloseTabsToRight,
+  onReopenClosedTab,
+  canReopenClosedTab = false,
+  onReloadTab,
   onCycleWindow,
   onMinimizeWindow,
   onToggleMaximizeWindow,
@@ -287,6 +303,37 @@ export function TopTabStrip({
 }: TopTabStripProps) {
   const [draggedTabId, setDraggedTabId] = useState<string | null>(null);
   const [dragOverTabId, setDragOverTabId] = useState<string | null>(null);
+  const [tabMenu, setTabMenu] = useState<{ tabId: string; x: number; y: number } | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [scrollMetrics, setScrollMetrics] = useState({ left: 0, width: 1200 });
+
+  useEffect(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const update = () => {
+      setScrollMetrics({ left: el.scrollLeft, width: el.clientWidth || 1200 });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!tabMenu) return;
+    const close = () => setTabMenu(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTabMenu(null);
+    };
+    window.addEventListener('mousedown', close);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('blur', close);
+    return () => {
+      window.removeEventListener('mousedown', close);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('blur', close);
+    };
+  }, [tabMenu]);
 
   const hasWaveCaps =
     settings.tabShape === 'chrome-refresh' ||
@@ -300,7 +347,7 @@ export function TopTabStrip({
 
   const showTopBorder =
     settings.toolbarBorders === 'top' || settings.toolbarBorders === 'both';
-  const bottomLineMode = settings.tabStripBottomLine ?? 'full-width';
+  const bottomLineMode = settings.tabStripBottomLine ?? 'none';
 
   return (
     <div
@@ -353,9 +400,33 @@ export function TopTabStrip({
         )}
       </div>
 
-      {/* Ordered Tabs — horizontally scrollable with pinned window controls */}
-      <div className="flex items-end gap-0 flex-1 min-w-0 h-full overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {tabs.map((t) => {
+      {/* Ordered Tabs — horizontally scrollable (virtualized for large tab counts) */}
+      <div
+        ref={scrollContainerRef}
+        onScroll={(e) => {
+          if (tabs.length <= 30) return;
+          const el = e.currentTarget;
+          setScrollMetrics({ left: el.scrollLeft, width: el.clientWidth || 1200 });
+        }}
+        className="flex items-end gap-0 flex-1 min-w-0 h-full overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {(() => {
+          const isVirtualized = tabs.length > 30;
+          const EST_TAB_W = 96;
+          const BUFFER = 6;
+          const startIdx = isVirtualized
+            ? Math.max(0, Math.floor(scrollMetrics.left / EST_TAB_W) - BUFFER)
+            : 0;
+          const endIdx = isVirtualized
+            ? Math.min(tabs.length, Math.ceil((scrollMetrics.left + scrollMetrics.width) / EST_TAB_W) + BUFFER)
+            : tabs.length;
+          const visibleTabs = isVirtualized ? tabs.slice(startIdx, endIdx) : tabs;
+          return (
+            <>
+              {isVirtualized && startIdx > 0 && (
+                <div aria-hidden="true" className="shrink-0" style={{ width: `${startIdx * EST_TAB_W}px` }} />
+              )}
+              {visibleTabs.map((t) => {
           const isActive = t.id === activeTabId;
           const isSecondary = t.id === secondaryTabId;
           const isDragOver = dragOverTabId === t.id && draggedTabId !== t.id;
@@ -417,13 +488,28 @@ export function TopTabStrip({
                 setDragOverTabId(null);
               }}
               onClick={() => onSelectTab(t.id)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setTabMenu({
+                  tabId: t.id,
+                  x: Math.min(e.clientX, window.innerWidth - 210),
+                  y: Math.min(e.clientY, window.innerHeight - 250),
+                });
+              }}
               onMouseDown={(e) => {
                 if (e.button === 1 && tabs.length > 1) {
                   e.preventDefault();
                   onCloseTab(t.id);
                 }
               }}
-              title={t.title}
+              title={`${t.title}\n${t.url}${
+                t.lifecycleState === 'unloaded'
+                  ? ' · Unloaded (0 MB)'
+                  : t.lifecycleState === 'suspended' || t.suspended
+                    ? ' · Suspended'
+                    : ''
+              }`}
               className={`group flex items-stretch min-w-[96px] max-w-[168px] flex-1 basis-0 cursor-pointer overflow-hidden ${overlapClass} ${stateClass} ${
                 isActive
                   ? `relative z-20 h-[22px] ${showTopBorder ? '-mb-[1px]' : ''}`
@@ -462,18 +548,62 @@ export function TopTabStrip({
                 }`}
               >
                 <span className="inline-flex items-center justify-center w-3.5 h-3.5 shrink-0">
-                  <FaviconIcon
-                    kind={t.faviconKind}
-                    url={t.url}
-                    faviconUrl={t.faviconUrl}
-                    className={`w-3.5 h-3.5 shrink-0 ${t.suspended && !isActive ? 'opacity-75' : ''}`}
-                  />
+                  {t.loadingPhase === 'connecting' || t.loadingPhase === 'loading' ? (
+                    <svg
+                      viewBox="0 0 16 16"
+                      className={`w-3.5 h-3.5 animate-spin ${
+                        t.loadingPhase === 'connecting'
+                          ? 'text-zinc-400 dark:text-zinc-500'
+                          : 'text-[#1A73E8] dark:text-[#8AB4F8]'
+                      }`}
+                      fill="none"
+                      aria-label="Loading"
+                    >
+                      <circle
+                        cx="8"
+                        cy="8"
+                        r="6"
+                        stroke="currentColor"
+                        strokeOpacity="0.2"
+                        strokeWidth="2"
+                      />
+                      <path
+                        d="M14 8a6 6 0 0 0-6-6"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  ) : t.lifecycleState === 'unloaded' ? (
+                    <span
+                      title="Discarded to save memory"
+                      className="inline-flex items-center justify-center w-4 h-4 rounded-full border border-dotted border-zinc-400/90 dark:border-zinc-500/90 p-[1px]"
+                    >
+                      <FaviconIcon
+                        kind={t.faviconKind}
+                        url={t.url}
+                        faviconUrl={t.faviconUrl}
+                        className="w-3 h-3 shrink-0 opacity-75"
+                      />
+                    </span>
+                  ) : (
+                    <FaviconIcon
+                      kind={t.faviconKind}
+                      url={t.url}
+                      faviconUrl={t.faviconUrl}
+                      className={`w-3.5 h-3.5 shrink-0 ${t.suspended && !isActive ? 'opacity-75' : ''}`}
+                    />
+                  )}
                 </span>
                 <span
                   className={`flex-1 px-[3px] py-[1px] text-[11.5px] leading-[1.45] truncate text-left ${
-                    t.suspended && !isActive ? 'opacity-65 italic' : ''
+                    (t.suspended || t.lifecycleState === 'unloaded' || t.lifecycleState === 'suspended') && !isActive
+                      ? 'opacity-60 italic'
+                      : ''
                   }`}
                 >
+                  {t.pinned ? '📌 ' : ''}
+                  {t.muted ? '🔇 ' : ''}
                   {t.title}
                 </span>
                 <button
@@ -507,7 +637,17 @@ export function TopTabStrip({
               )}
             </div>
           );
-        })}
+              })}
+              {isVirtualized && endIdx < tabs.length && (
+                <div
+                  aria-hidden="true"
+                  className="shrink-0"
+                  style={{ width: `${(tabs.length - endIdx) * EST_TAB_W}px` }}
+                />
+              )}
+            </>
+          );
+        })()}
 
         {/* Compact New Tab Button */}
         <button
@@ -573,6 +713,109 @@ export function TopTabStrip({
           className="pointer-events-none absolute inset-x-0 bottom-0 h-[1px] z-[16]"
         />
       )}
+
+      {tabMenu && (() => {
+        const targetTab = tabs.find((tb) => tb.id === tabMenu.tabId);
+        if (!targetTab) return null;
+        return (
+          <div
+            role="menu"
+            aria-label="Tab context menu"
+            onMouseDown={(e) => e.stopPropagation()}
+            style={{ left: `${tabMenu.x}px`, top: `${tabMenu.y}px` }}
+            className="fixed z-50 w-52 rounded-xl border border-zinc-200 dark:border-zinc-700/80 bg-white dark:bg-[#222327] shadow-[0_8px_28px_rgba(0,0,0,0.22)] dark:shadow-[0_12px_36px_rgba(0,0,0,0.6)] py-1.5 text-xs text-zinc-800 dark:text-zinc-200 select-none"
+          >
+            {onReloadTab && (
+              <button
+                type="button"
+                onClick={() => {
+                  onReloadTab(targetTab.id);
+                  setTabMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Reload
+              </button>
+            )}
+            {onDuplicateTab && (
+              <button
+                type="button"
+                onClick={() => {
+                  onDuplicateTab(targetTab.id);
+                  setTabMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Duplicate
+              </button>
+            )}
+            {onTogglePinTab && (
+              <button
+                type="button"
+                onClick={() => {
+                  onTogglePinTab(targetTab.id);
+                  setTabMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                {targetTab.pinned ? 'Unpin' : 'Pin'}
+              </button>
+            )}
+            {onToggleMuteTab && (
+              <button
+                type="button"
+                onClick={() => {
+                  onToggleMuteTab(targetTab.id);
+                  setTabMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                {targetTab.muted ? 'Unmute site' : 'Mute site'}
+              </button>
+            )}
+            <div className="my-1 border-t border-zinc-200 dark:border-zinc-700/70" />
+            {onCloseOtherTabs && (
+              <button
+                type="button"
+                disabled={tabs.length <= 1}
+                onClick={() => {
+                  onCloseOtherTabs(targetTab.id);
+                  setTabMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] disabled:opacity-40 transition-colors"
+              >
+                Close other tabs
+              </button>
+            )}
+            {onCloseTabsToRight && (
+              <button
+                type="button"
+                disabled={tabs.findIndex((tb) => tb.id === targetTab.id) >= tabs.length - 1}
+                onClick={() => {
+                  onCloseTabsToRight(targetTab.id);
+                  setTabMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] disabled:opacity-40 transition-colors"
+              >
+                Close tabs to the right
+              </button>
+            )}
+            {onReopenClosedTab && (
+              <button
+                type="button"
+                disabled={!canReopenClosedTab}
+                onClick={() => {
+                  onReopenClosedTab();
+                  setTabMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] disabled:opacity-40 transition-colors"
+              >
+                Reopen closed tab
+              </button>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }

@@ -7,6 +7,40 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+/* Default Light (Chrome Material Ice Blue — colors only) */
+:root[data-volt-scheme="default-light"] {
+  --chrome-tray: #d3e3fd;
+  --chrome-tab-inactive: #eef4fe;
+  --chrome-tab-inactive-hover: #f7faff;
+  --chrome-tab-secondary: #e8f0fe;
+  --chrome-toolbar: #ffffff;
+  --chrome-omnibox: #edf2fa;
+  --chrome-omnibox-focus: #ffffff;
+  --chrome-border: #c4d7f7;
+  --chrome-tab-border: #8fa4c9;
+  --chrome-tab-active-border: #1a73e8;
+  --chrome-tab-active-glow: rgba(26, 115, 232, 0.25);
+  --chrome-omnibox-border: #a8c2f0;
+  --chrome-omnibox-focus-border: #1a73e8;
+}
+
+/* Default Dark (Chrome Material Charcoal — colors only) */
+:root[data-volt-scheme="default-dark"] {
+  --chrome-tray: #202124;
+  --chrome-tab-inactive: #2d2e32;
+  --chrome-tab-inactive-hover: #35363b;
+  --chrome-tab-secondary: #303136;
+  --chrome-toolbar: #3c4043;
+  --chrome-omnibox: #292a2d;
+  --chrome-omnibox-focus: #1f2023;
+  --chrome-border: #4b4e54;
+  --chrome-tab-border: #5f6368;
+  --chrome-tab-active-border: #8ab4f8;
+  --chrome-tab-active-glow: rgba(138, 180, 248, 0.35);
+  --chrome-omnibox-border: #5f6368;
+  --chrome-omnibox-focus-border: #8ab4f8;
+}
+
 /* Modern Dark (Default — Deep Plum Indigo) */
 :root,
 :root[data-volt-scheme="modern-dark"] {

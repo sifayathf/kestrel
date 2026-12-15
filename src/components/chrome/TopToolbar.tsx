@@ -38,6 +38,7 @@ interface TopToolbarProps {
   onBack: () => void;
   onForward: () => void;
   onReload: () => void;
+  onStopLoading?: () => void;
   onHome: () => void;
   onNavigateUrl: (url: string) => void;
   onSelectTab: (tabId: string) => void;
@@ -46,6 +47,11 @@ interface TopToolbarProps {
   onNewIncognitoWindow: () => void;
   onToggleBookmark: () => void;
   onBookmarkToFolder: (folderId?: string, customTitle?: string) => void;
+  onBookmarkAllTabs?: () => void;
+  onReopenClosedTab?: () => void;
+  canReopenClosedTab?: boolean;
+  onOpenDevTools?: () => void;
+  closeAllPopoversTrigger?: number;
   onUpdateBookmark: (id: string, patch: Partial<Pick<BookmarkItem, 'title' | 'folderId'>>) => void;
   onRemoveBookmark: (id: string) => void;
   onCreateBookmarkFolder: (name: string, parentFolderId?: string) => string;
@@ -125,6 +131,7 @@ export function TopToolbar({
   onBack,
   onForward,
   onReload,
+  onStopLoading,
   onHome,
   onNavigateUrl,
   onSelectTab,
@@ -133,6 +140,11 @@ export function TopToolbar({
   onNewIncognitoWindow,
   onToggleBookmark,
   onBookmarkToFolder,
+  onBookmarkAllTabs,
+  onReopenClosedTab,
+  canReopenClosedTab,
+  onOpenDevTools,
+  closeAllPopoversTrigger = 0,
   onUpdateBookmark,
   onRemoveBookmark,
   onCreateBookmarkFolder,
@@ -163,6 +175,7 @@ export function TopToolbar({
 }: TopToolbarProps) {
   const [addressInput, setAddressInput] = useState(focusedTab.url);
   const [omniboxFocused, setOmniboxFocused] = useState(false);
+  const [userEdited, setUserEdited] = useState(false);
   const [showShield, setShowShield] = useState(false);
   const [showDownloads, setShowDownloads] = useState(false);
   const [showAppearance, setShowAppearance] = useState(false);
@@ -170,6 +183,8 @@ export function TopToolbar({
   const [showZoomPopover, setShowZoomPopover] = useState(false);
   const [menuRect, setMenuRect] = useState<ViewportRect | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const focusTimerRef = useRef<number | null>(null);
+  const blurTimerRef = useRef<number | null>(null);
   const shieldContainerRef = useRef<HTMLDivElement>(null);
   const downloadsContainerRef = useRef<HTMLDivElement>(null);
   const appearanceContainerRef = useRef<HTMLDivElement>(null);
@@ -177,6 +192,63 @@ export function TopToolbar({
   const zoomContainerRef = useRef<HTMLDivElement>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
   const suggestionsRef = useRef<HTMLDivElement>(null);
+
+  const prevTabIdRef = useRef(focusedTab.id);
+  const prevUrlRef = useRef(focusedTab.url);
+  const prevNavRef = useRef(isNavigating);
+
+  useEffect(() => {
+    const isBlankNewTab =
+      focusedTab.url === 'volt://newtab' || focusedTab.url === 'kestrel://newtab';
+    const clearTimers = () => {
+      if (focusTimerRef.current) window.clearTimeout(focusTimerRef.current);
+      if (blurTimerRef.current) window.clearTimeout(blurTimerRef.current);
+    };
+
+    if (prevTabIdRef.current !== focusedTab.id) {
+      prevTabIdRef.current = focusedTab.id;
+      prevUrlRef.current = focusedTab.url;
+      prevNavRef.current = isNavigating;
+      clearTimers();
+      setUserEdited(false);
+      if (isBlankNewTab) {
+        setAddressInput('');
+        setOmniboxFocused(true);
+        focusTimerRef.current = window.setTimeout(() => {
+          inputRef.current?.focus();
+        }, 0);
+      } else {
+        setOmniboxFocused(false);
+        setAddressInput(focusedTab.url);
+        inputRef.current?.blur();
+      }
+      return;
+    }
+
+    if (prevUrlRef.current !== focusedTab.url) {
+      prevUrlRef.current = focusedTab.url;
+      prevNavRef.current = isNavigating;
+      clearTimers();
+      setUserEdited(false);
+      if (!isBlankNewTab) {
+        setOmniboxFocused(false);
+        setAddressInput(focusedTab.url);
+        inputRef.current?.blur();
+      }
+      return;
+    }
+
+    if (!prevNavRef.current && isNavigating && !isBlankNewTab) {
+      prevNavRef.current = true;
+      clearTimers();
+      setUserEdited(false);
+      setOmniboxFocused(false);
+      setAddressInput(focusedTab.url);
+      inputRef.current?.blur();
+      return;
+    }
+    prevNavRef.current = isNavigating;
+  }, [focusedTab.id, focusedTab.url, isNavigating]);
 
   useEffect(() => {
     if (!omniboxFocused) {
@@ -187,24 +259,33 @@ export function TopToolbar({
   useEffect(() => {
     if (focusOmniboxTrigger > 0) {
       const isBlankNewTab =
-        focusedTab.url === 'volt://newtab' || focusedTab.url === 'kestrel://newtab';
+        prevUrlRef.current === 'volt://newtab' || prevUrlRef.current === 'kestrel://newtab';
+      if (focusTimerRef.current) window.clearTimeout(focusTimerRef.current);
+      if (blurTimerRef.current) window.clearTimeout(blurTimerRef.current);
+      setUserEdited(false);
       if (isBlankNewTab) {
         setAddressInput('');
+      } else {
+        setAddressInput(prevUrlRef.current);
       }
       setOmniboxFocused(true);
-      setTimeout(() => {
+      focusTimerRef.current = window.setTimeout(() => {
         inputRef.current?.focus();
         if (!isBlankNewTab) {
           inputRef.current?.select();
         }
       }, 0);
     }
-  }, [focusOmniboxTrigger, focusedTab.url]);
+  }, [focusOmniboxTrigger]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
       if (shieldContainerRef.current && !shieldContainerRef.current.contains(e.target as Node)) {
         setShowShield(false);
+        if (focusTimerRef.current) window.clearTimeout(focusTimerRef.current);
+        setOmniboxFocused(false);
+        setUserEdited(false);
+        setAddressInput(prevUrlRef.current);
       }
       if (downloadsContainerRef.current && !downloadsContainerRef.current.contains(e.target as Node)) {
         setShowDownloads(false);
@@ -222,20 +303,52 @@ export function TopToolbar({
         onCloseCommandPalette();
       }
     };
+    const handleWindowBlur = () => {
+      if (focusTimerRef.current) window.clearTimeout(focusTimerRef.current);
+      setOmniboxFocused(false);
+      setUserEdited(false);
+      setAddressInput(prevUrlRef.current);
+    };
     document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    window.addEventListener('blur', handleWindowBlur);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('blur', handleWindowBlur);
+    };
   }, [commandOpen, onCloseCommandPalette]);
 
-  const canGoBack = focusedTab.historyIndex > 0;
-  const canGoForward = focusedTab.historyIndex < focusedTab.history.length - 1;
+  const onCloseCommandPaletteRef = useRef(onCloseCommandPalette);
+  onCloseCommandPaletteRef.current = onCloseCommandPalette;
+
+  useEffect(() => {
+    if (closeAllPopoversTrigger === 0) return;
+    setShowShield(false);
+    setShowDownloads(false);
+    setShowAppearance(false);
+    setShowBookmarkPopover(false);
+    setShowZoomPopover(false);
+    setOmniboxFocused(false);
+    onCloseCommandPaletteRef.current();
+  }, [closeAllPopoversTrigger]);
+
+  const isInternal =
+    focusedTab.url.startsWith('volt://') || focusedTab.url.startsWith('kestrel://');
+  const canGoBack = (!isInternal && Boolean(focusedTab.canGoBack)) || focusedTab.historyIndex > 0;
+  const canGoForward =
+    (!isInternal && Boolean(focusedTab.canGoForward)) ||
+    focusedTab.historyIndex < focusedTab.history.length - 1;
   const currentBookmark = bookmarks.find((b) => !b.isFolder && b.url === focusedTab.url);
   const isBookmarked = Boolean(currentBookmark);
   const bookmarkFolders = bookmarks.filter((b) => b.isFolder);
   const urlParts = splitUrlParts(focusedTab.url);
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    const raw = addressInput.trim();
+  const submitAddress = (rawInput: string) => {
+    const raw = rawInput.trim();
+    if (focusTimerRef.current) window.clearTimeout(focusTimerRef.current);
+    if (blurTimerRef.current) window.clearTimeout(blurTimerRef.current);
+    setOmniboxFocused(false);
+    setUserEdited(false);
+    inputRef.current?.blur();
     if (!raw) return;
 
     if (raw.startsWith('kestrel://') || raw.startsWith('volt://') || /^https?:\/\//i.test(raw)) {
@@ -253,11 +366,19 @@ export function TopToolbar({
         onNavigateUrl(`volt://search?q=${encodeURIComponent(raw)}`);
       }
     }
-    setOmniboxFocused(false);
-    inputRef.current?.blur();
   };
 
-  const suggestions = omniboxFocused
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    submitAddress(addressInput);
+  };
+
+  const isEditingQuery =
+    omniboxFocused &&
+    userEdited &&
+    addressInput.trim().length > 0;
+
+  const suggestions = isEditingQuery
     ? [
         ...allTabs
           .filter(
@@ -347,13 +468,6 @@ export function TopToolbar({
         showBottomBorder ? 'border-b' : ''
       }`}
     >
-      {/* Ultra-fast navigation sweep bar */}
-      {isNavigating && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] overflow-hidden">
-          <div className="h-full w-1/2 bg-[#1A73E8] dark:bg-[#8AB4F8] animate-volt-sweep" />
-        </div>
-      )}
-
       {/* Left Navigation Cluster */}
       <div className="flex items-center gap-0.5 shrink-0">
         {settings.tabLayout === 'vertical' && settings.sidebarCollapsed && (
@@ -388,15 +502,27 @@ export function TopToolbar({
         >
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
-        <button
-          type="button"
-          onClick={onReload}
-          title="Reload"
-          aria-label="Reload"
-          className="p-1.5 rounded-full text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-        >
-          <RotateCw className={`w-3.5 h-3.5 ${isNavigating ? 'animate-spin' : ''}`} />
-        </button>
+        {(() => {
+          const isTabLoading =
+            focusedTab.loadingPhase === 'connecting' ||
+            focusedTab.loadingPhase === 'loading' ||
+            focusedTab.loadingPhase === 'dom_ready';
+          return (
+            <button
+              type="button"
+              onClick={isTabLoading ? (onStopLoading ?? onReload) : onReload}
+              title={isTabLoading ? 'Stop loading' : 'Reload'}
+              aria-label={isTabLoading ? 'Stop loading' : 'Reload'}
+              className="p-1.5 rounded-full text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+            >
+              {isTabLoading ? (
+                <X className="w-3.5 h-3.5" />
+              ) : (
+                <RotateCw className="w-3.5 h-3.5" />
+              )}
+            </button>
+          );
+        })()}
         <button
           type="button"
           onClick={onHome}
@@ -461,22 +587,37 @@ export function TopToolbar({
 
           {/* URL Display or Editable Input */}
           {omniboxFocused ? (
-            <input
+              <input
               ref={inputRef}
               type="text"
               value={addressInput}
-              onBlur={() => setTimeout(() => setOmniboxFocused(false), 140)}
-              onChange={(e) => setAddressInput(e.target.value)}
+              onBlur={() => {
+                if (blurTimerRef.current) window.clearTimeout(blurTimerRef.current);
+                blurTimerRef.current = window.setTimeout(() => {
+                  setOmniboxFocused(false);
+                  setUserEdited(false);
+                  setAddressInput(prevUrlRef.current);
+                }, 120);
+              }}
+              onChange={(e) => {
+                setUserEdited(true);
+                setAddressInput(e.target.value);
+              }}
               onKeyDown={(e) => {
-                if (e.key === 'Escape') {
+                if (e.key === 'Enter') {
                   e.preventDefault();
+                  submitAddress(e.currentTarget.value);
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  if (focusTimerRef.current) window.clearTimeout(focusTimerRef.current);
                   setAddressInput(focusedTab.url);
+                  setUserEdited(false);
                   setOmniboxFocused(false);
                   inputRef.current?.blur();
                 }
               }}
               aria-label="Address bar"
-              className="flex-1 min-w-0 bg-transparent text-[13.5px] leading-[1.4] text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none truncate"
+              className="flex-1 min-w-0 h-full bg-transparent text-[13.5px] leading-normal py-0 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none"
             />
           ) : (
             <button
@@ -486,22 +627,31 @@ export function TopToolbar({
                 setShowDownloads(false);
                 setShowAppearance(false);
                 onCloseCommandPalette();
+                const isBlankNewTab =
+                  focusedTab.url === 'volt://newtab' || focusedTab.url === 'kestrel://newtab';
+                setAddressInput(isBlankNewTab ? '' : focusedTab.url);
+                setUserEdited(false);
                 setOmniboxFocused(true);
-                setTimeout(() => {
+                if (focusTimerRef.current) window.clearTimeout(focusTimerRef.current);
+                focusTimerRef.current = window.setTimeout(() => {
                   inputRef.current?.focus();
-                  inputRef.current?.select();
+                  if (!isBlankNewTab) {
+                    inputRef.current?.select();
+                  }
                 }, 0);
               }}
               aria-label="Edit address bar"
-              className="flex-1 min-w-0 text-left text-[13.5px] leading-[1.4] truncate cursor-text py-[1px]"
+              className="flex-1 min-w-0 h-full flex items-center text-left text-[13.5px] cursor-text py-0"
             >
-              {urlParts.lead && (
-                <span className="text-zinc-500 dark:text-zinc-400">{urlParts.lead}</span>
-              )}
-              <span className="text-zinc-900 dark:text-zinc-100 font-normal">{urlParts.host}</span>
-              {urlParts.tail && (
-                <span className="text-zinc-500 dark:text-zinc-400">{urlParts.tail}</span>
-              )}
+              <span className="truncate leading-[1.45]">
+                {urlParts.lead && (
+                  <span className="text-zinc-500 dark:text-zinc-400">{urlParts.lead}</span>
+                )}
+                <span className="text-zinc-900 dark:text-zinc-100 font-normal">{urlParts.host}</span>
+                {urlParts.tail && (
+                  <span className="text-zinc-500 dark:text-zinc-400">{urlParts.tail}</span>
+                )}
+              </span>
             </button>
           )}
 
@@ -599,9 +749,12 @@ export function TopToolbar({
                 type="button"
                 onMouseDown={(e) => {
                   e.preventDefault();
-                  sug.onPick();
+                  if (focusTimerRef.current) window.clearTimeout(focusTimerRef.current);
+                  if (blurTimerRef.current) window.clearTimeout(blurTimerRef.current);
+                  setUserEdited(false);
                   setOmniboxFocused(false);
                   inputRef.current?.blur();
+                  sug.onPick();
                 }}
                 className="w-full flex items-center justify-between gap-3 px-3 py-2 rounded-lg text-left hover:bg-zinc-100 dark:hover:bg-zinc-800/70 transition-colors"
               >
@@ -633,20 +786,22 @@ export function TopToolbar({
 
       {/* Right Action Controls */}
       <div className="flex items-center gap-0.5 shrink-0">
-        <button
-          type="button"
-          onClick={onToggleSplitView}
-          title="Toggle Split View (⌘\)"
-          aria-label="Toggle Split View"
-          className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-            splitView
-              ? 'bg-[#1A73E8] text-white dark:bg-[#8AB4F8] dark:text-zinc-950'
-              : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
-          }`}
-        >
-          <Columns2 className="w-3.5 h-3.5" />
-          <span className="hidden lg:inline">Split</span>
-        </button>
+        {settings.showSplitButton !== false && (
+          <button
+            type="button"
+            onClick={onToggleSplitView}
+            title="Toggle Split View (⌘\)"
+            aria-label="Toggle Split View"
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              splitView
+                ? 'bg-[#1A73E8] text-white dark:bg-[#8AB4F8] dark:text-zinc-950'
+                : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+            }`}
+          >
+            <Columns2 className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">Split</span>
+          </button>
+        )}
 
         <div ref={downloadsContainerRef} className="relative">
           <button
@@ -674,40 +829,44 @@ export function TopToolbar({
         </div>
 
         {/* Themes, Address Bar Border & Tab Shape Popover */}
-        <div ref={appearanceContainerRef} className="relative">
+        {settings.showThemesButton !== false && (
+          <div ref={appearanceContainerRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setShowShield(false);
+                setShowDownloads(false);
+                onCloseCommandPalette();
+                setShowAppearance((prev) => !prev);
+              }}
+              title="Themes, Address Bar Border & Tab Shapes"
+              aria-label="Themes and Tab Shapes"
+              className={`p-1.5 rounded-full transition-colors ${
+                showAppearance
+                  ? 'bg-[#1A73E8]/15 text-[#1A73E8] dark:bg-[#8AB4F8]/20 dark:text-[#8AB4F8]'
+                  : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+              }`}
+            >
+              <Palette className="w-3.5 h-3.5" />
+            </button>
+
+            {showAppearance && (
+              <AppearancePopover settings={settings} onUpdateSettings={onUpdateSettings} />
+            )}
+          </div>
+        )}
+
+        {settings.showSettingsButton !== false && (
           <button
             type="button"
-            onClick={() => {
-              setShowShield(false);
-              setShowDownloads(false);
-              onCloseCommandPalette();
-              setShowAppearance((prev) => !prev);
-            }}
-            title="Themes, Address Bar Border & Tab Shapes"
-            aria-label="Themes and Tab Shapes"
-            className={`p-1.5 rounded-full transition-colors ${
-              showAppearance
-                ? 'bg-[#1A73E8]/15 text-[#1A73E8] dark:bg-[#8AB4F8]/20 dark:text-[#8AB4F8]'
-                : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
-            }`}
+            onClick={() => onNavigateUrl('volt://settings')}
+            title="Browser Preferences"
+            aria-label="Browser Preferences"
+            className="p-1.5 rounded-full text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
           >
-            <Palette className="w-3.5 h-3.5" />
+            <Settings className="w-3.5 h-3.5" />
           </button>
-
-          {showAppearance && (
-            <AppearancePopover settings={settings} onUpdateSettings={onUpdateSettings} />
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onNavigateUrl('volt://settings')}
-          title="Browser Preferences"
-          aria-label="Browser Preferences"
-          className="p-1.5 rounded-full text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-        >
-          <Settings className="w-3.5 h-3.5" />
-        </button>
+        )}
 
         <div ref={menuContainerRef} className="relative">
           <button
@@ -755,6 +914,10 @@ export function TopToolbar({
             onOpenFind={onOpenFind}
             onToggleBookmarkBar={onToggleBookmarkBar}
             onToggleBookmark={onToggleBookmark}
+            onBookmarkAllTabs={onBookmarkAllTabs}
+            onReopenClosedTab={onReopenClosedTab}
+            canReopenClosedTab={canReopenClosedTab}
+            onOpenDevTools={onOpenDevTools}
             onToggleTheme={onToggleTheme}
             onTogglePerformanceMode={() =>
               onUpdateSettings({

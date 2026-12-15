@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import {
   ACTIVE_TAB_GRADIENTS,
   BOOKMARK_BAR_COLORS,
   BOOKMARK_BAR_FONTS,
   COLOR_SCHEMES,
+  DEFAULT_SETTINGS,
   INACTIVE_TAB_GRADIENTS,
   OMNIBOX_BORDER_PRESETS,
   SEARCH_ENGINES,
@@ -39,6 +41,8 @@ export function SettingsPage({
   onImportFromChrome,
   importStatus,
 }: SettingsPageProps) {
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetDone, setResetDone] = useState(false);
   const handleSelectScheme = (id: ColorSchemeId) => {
     const scheme = COLOR_SCHEMES.find((s) => s.id === id);
     onUpdateSettings({
@@ -193,7 +197,7 @@ export function SettingsPage({
                       type="button"
                       onClick={() => onUpdateSettings({ tabStripBottomLine: opt.value })}
                       className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                        (settings.tabStripBottomLine ?? 'tab-only') === opt.value
+                        (settings.tabStripBottomLine ?? 'none') === opt.value
                           ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
                           : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                       }`}
@@ -532,6 +536,39 @@ export function SettingsPage({
                 </button>
               </div>
 
+              <div className="flex items-center justify-between gap-4 p-4">
+                <div>
+                  <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                    Address Bar Buttons
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    Show or hide optional toolbar buttons. Hidden actions remain in the ⋮ menu.
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {[
+                    { key: 'showSplitButton' as const, label: 'Split View', value: settings.showSplitButton !== false },
+                    { key: 'showThemesButton' as const, label: 'Themes', value: settings.showThemesButton !== false },
+                    { key: 'showSettingsButton' as const, label: 'Settings', value: settings.showSettingsButton !== false },
+                  ].map((btn) => (
+                    <button
+                      key={btn.key}
+                      type="button"
+                      role="switch"
+                      aria-checked={btn.value}
+                      onClick={() => onUpdateSettings({ [btn.key]: !btn.value })}
+                      className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                        btn.value
+                          ? 'bg-[#1A73E8] text-white border-[#1A73E8] dark:bg-[#8AB4F8] dark:text-zinc-950 dark:border-[#8AB4F8]'
+                          : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800'
+                      }`}
+                    >
+                      {btn.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="flex flex-col gap-3 p-4">
                 <div>
                   <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
@@ -549,12 +586,12 @@ export function SettingsPage({
                       min={18}
                       max={36}
                       step={1}
-                      value={settings.bookmarkBarHeight ?? 24}
+                      value={settings.bookmarkBarHeight ?? 20}
                       onChange={(e) => onUpdateSettings({ bookmarkBarHeight: Number(e.target.value) })}
                       className="w-28 accent-[#1A73E8] cursor-pointer"
                     />
                     <span className="text-xs font-mono tabular-nums text-zinc-700 dark:text-zinc-200 w-9">
-                      {settings.bookmarkBarHeight ?? 24}px
+                      {settings.bookmarkBarHeight ?? 20}px
                     </span>
                   </div>
                   <div className="flex items-center gap-1">
@@ -564,7 +601,7 @@ export function SettingsPage({
                         type="button"
                         onClick={() => onUpdateSettings({ bookmarkBarHeight: h })}
                         className={`px-2 py-1 text-[11px] font-medium rounded-md border transition-colors ${
-                          (settings.bookmarkBarHeight ?? 24) === h
+                          (settings.bookmarkBarHeight ?? 20) === h
                             ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/15 text-zinc-900 dark:text-zinc-50'
                             : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400'
                         }`}
@@ -597,7 +634,7 @@ export function SettingsPage({
                       onClick={() => onUpdateSettings({ bookmarkBarFont: f.id as BookmarkBarFontId })}
                       style={{ fontFamily: f.fontFamily }}
                       className={`px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-                        (settings.bookmarkBarFont ?? 'system') === f.id
+                        (settings.bookmarkBarFont ?? (settings.theme === 'dark' ? 'mono' : 'system')) === f.id
                           ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/15 text-zinc-900 dark:text-zinc-50'
                           : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                       }`}
@@ -640,7 +677,7 @@ export function SettingsPage({
                       type="button"
                       onClick={() => onUpdateSettings({ bookmarkBarColor: c.id as BookmarkBarColorPreset })}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
-                        (settings.bookmarkBarColor ?? 'theme') === c.id
+                        (settings.bookmarkBarColor ?? 'tray') === c.id
                           ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/15 text-zinc-900 dark:text-zinc-50'
                           : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
                       }`}
@@ -1002,6 +1039,63 @@ export function SettingsPage({
                   <kbd className="font-mono text-zinc-500 dark:text-zinc-400">{row.keys}</kbd>
                 </div>
               ))}
+            </div>
+          </section>
+
+          {/* Reset Settings */}
+          <section className="space-y-4">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Reset Settings
+            </h2>
+            <div className="bg-white dark:bg-[#141820] border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                  Restore All Settings to Default
+                </div>
+                <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  Safely reset theme, colors, gradients, borders, Favorites Bar, and runtime options back to default mode (keeps your bookmarks and history).
+                </div>
+                {resetDone && (
+                  <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-1.5 font-medium">
+                    All settings restored to default mode.
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {confirmReset ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReset(false)}
+                      className="px-3 py-1.5 text-xs font-medium rounded-lg border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateSettings(DEFAULT_SETTINGS);
+                        setConfirmReset(false);
+                        setResetDone(true);
+                      }}
+                      className="px-3.5 py-1.5 text-xs font-medium rounded-lg text-white bg-rose-600 hover:bg-rose-700 transition-colors"
+                    >
+                      Confirm Reset
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetDone(false);
+                      setConfirmReset(true);
+                    }}
+                    className="px-3.5 py-1.5 text-xs font-medium rounded-lg border border-rose-300 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-500/20 transition-colors"
+                  >
+                    Reset All Settings
+                  </button>
+                )}
+              </div>
             </div>
           </section>
         </div>

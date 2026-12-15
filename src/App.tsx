@@ -217,8 +217,20 @@ export default function App() {
   const [rememberStartupChoice, setRememberStartupChoice] = useState(false);
   const [launchMode, setLaunchMode] = useState<'normal' | 'new-window' | 'incognito'>('normal');
   const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [closedTabs, setClosedTabs] = useState<BrowserTab[]>([]);
+  const [closeAllPopoversTrigger, setCloseAllPopoversTrigger] = useState(0);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+    }, 3200);
+  }, []);
   const hydratedRef = useRef(false);
   const handleNewTabRef = useRef<(initialUrl?: string) => void>(() => {});
+  const navigateFocusedTabRef = useRef<(url: string) => void>(() => {});
   const restorePopupRef = useRef<HTMLDivElement>(null);
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const primaryPaneRef = useRef<HTMLDivElement>(null);
@@ -424,11 +436,44 @@ export default function App() {
 
   const handleOpenFind = useCallback(() => {
     setFindOpen(true);
+    if (isNativeHost() && !isInternalUrl(focusedTab.url)) {
+      const r = splitContainerRef.current?.getBoundingClientRect();
+      sendToHost({
+        type: 'setFindOverlay',
+        open: true,
+        tabId: focusedTab.id,
+        viewportRect: r ? { x: r.left, y: r.top, width: r.width, height: r.height } : null,
+        dark: settings.theme === 'dark',
+      });
+      return;
+    }
     setTimeout(() => {
       findInputRef.current?.focus();
       findInputRef.current?.select();
     }, 0);
-  }, []);
+  }, [focusedTab.id, focusedTab.url, settings.theme]);
+
+  useEffect(() => {
+    if (!findOpen || !isNativeHost() || isInternalUrl(focusedTab.url)) return;
+    const syncFindRect = () => {
+      const r = splitContainerRef.current?.getBoundingClientRect();
+      if (!r) return;
+      sendToHost({
+        type: 'setFindOverlay',
+        open: true,
+        tabId: focusedTab.id,
+        viewportRect: { x: r.left, y: r.top, width: r.width, height: r.height },
+        dark: settings.theme === 'dark',
+      });
+    };
+    window.addEventListener('resize', syncFindRect);
+    const ro = splitContainerRef.current ? new ResizeObserver(syncFindRect) : null;
+    if (ro && splitContainerRef.current) ro.observe(splitContainerRef.current);
+    return () => {
+      window.removeEventListener('resize', syncFindRect);
+      ro?.disconnect();
+    };
+  }, [findOpen, focusedTab.id, focusedTab.url, settings.theme, settings.showBookmarkBar]);
 
   const findTimerRef = useRef<number | null>(null);
 
@@ -498,6 +543,15 @@ export default function App() {
     setFindOpen(false);
     setFindMatchInfo(null);
     internalFindStateRef.current = { q: '', idx: 0 };
+    if (isNativeHost()) {
+      sendToHost({
+        type: 'setFindOverlay',
+        open: false,
+        tabId: focusedTab.id,
+        viewportRect: null,
+        dark: settings.theme === 'dark',
+      });
+    }
     if (isNativeHost() && !isInternalUrl(focusedTab.url)) {
       sendToHost({ type: 'findInPage', tabId: focusedTab.id, query: '', forward: true, clear: true });
     } else {
@@ -505,11 +559,52 @@ export default function App() {
       cssHl?.delete('kestrel-find-all');
       cssHl?.delete('kestrel-find-active');
     }
-  }, [focusedTab.id, focusedTab.url]);
+  }, [focusedTab.id, focusedTab.url, settings.theme]);
 
   const updateSettings = useCallback((patch: Partial<BrowserSettings>) => {
     setSettings((prev) => ({ ...prev, ...patch }));
   }, []);
+
+  // Auto-wake any visible tab whenever switched to or restored as suspended
+  useEffect(() => {
+    const needsWake =
+      primaryTab.suspended ||
+      primaryTab.lifecycleState === 'suspended' ||
+      primaryTab.lifecycleState === 'unloaded' ||
+      Boolean(
+        secondaryTab &&
+          (secondaryTab.suspended ||
+            secondaryTab.lifecycleState === 'suspended' ||
+            secondaryTab.lifecycleState === 'unloaded'),
+      );
+    if (!needsWake) return;
+    updateActiveWindow((win) => ({
+      ...win,
+      tabs: win.tabs.map((t) => {
+        if (t.id !== win.primaryTabId && t.id !== win.secondaryTabId) return t;
+        if (!t.suspended && t.lifecycleState !== 'suspended' && t.lifecycleState !== 'unloaded') {
+          return t;
+        }
+        const meta = resolvePageMetadata(t.url);
+        return {
+          ...t,
+          suspended: false,
+          lifecycleState: 'active',
+          memoryMb: meta.memoryMb,
+          threads: meta.threads,
+          gpuMb: meta.gpuMb,
+        };
+      }),
+    }));
+  }, [
+    primaryTab.id,
+    primaryTab.suspended,
+    primaryTab.lifecycleState,
+    secondaryTab?.id,
+    secondaryTab?.suspended,
+    secondaryTab?.lifecycleState,
+    updateActiveWindow,
+  ]);
 
   const handleSelectWorkspace = useCallback(
     (ws: WorkspaceId) => {
@@ -520,7 +615,14 @@ export default function App() {
           ? win.tabs.map((t) => {
               if (t.id !== firstInWs.id) return t;
               const meta = resolvePageMetadata(firstInWs.url);
-              return { ...t, suspended: false, memoryMb: meta.memoryMb, threads: meta.threads, gpuMb: meta.gpuMb };
+              return {
+                ...t,
+                suspended: false,
+                lifecycleState: 'active' as const,
+                memoryMb: meta.memoryMb,
+                threads: meta.threads,
+                gpuMb: meta.gpuMb,
+              };
             })
           : win.tabs;
         return {
@@ -537,6 +639,10 @@ export default function App() {
 
   const handleSelectTab = useCallback(
     (tabId: string) => {
+      setCloseAllPopoversTrigger((n) => n + 1);
+      if (findOpen) {
+        closeFind();
+      }
       const target = tabs.find((t) => t.id === tabId);
       if (!target) return;
       if (target.suspended) {
@@ -549,7 +655,14 @@ export default function App() {
           ? win.tabs.map((t) => {
               if (t.id !== tabId) return t;
               const meta = resolvePageMetadata(currentTarget.url);
-              return { ...t, suspended: false, memoryMb: meta.memoryMb, threads: meta.threads, gpuMb: meta.gpuMb };
+              return {
+                ...t,
+                suspended: false,
+                lifecycleState: 'active' as const,
+                memoryMb: meta.memoryMb,
+                threads: meta.threads,
+                gpuMb: meta.gpuMb,
+              };
             })
           : win.tabs;
         return {
@@ -561,7 +674,7 @@ export default function App() {
         };
       });
     },
-    [tabs, triggerLoadSweep, updateActiveWindow],
+    [tabs, triggerLoadSweep, updateActiveWindow, findOpen, closeFind],
   );
 
   const handleNavigateTab = useCallback(
@@ -699,6 +812,10 @@ export default function App() {
       sendToHost({ type: 'closeTab', tabId });
       updateActiveWindow((win) => {
         if (win.tabs.length <= 1) return win;
+        const closed = win.tabs.find((t) => t.id === tabId);
+        if (closed && !win.incognito) {
+          setClosedTabs((prev) => [closed, ...prev].slice(0, 25));
+        }
         const remaining = win.tabs.filter((t) => t.id !== tabId);
         let nextPrimaryId = win.primaryTabId;
         let nextWorkspace = win.activeWorkspace;
@@ -721,7 +838,142 @@ export default function App() {
     [updateActiveWindow],
   );
 
+  const handleReopenClosedTab = useCallback(() => {
+    setClosedTabs((prev) => {
+      if (prev.length === 0) return prev;
+      const [tabToRestore, ...rest] = prev;
+      const restoredId = `tab-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const restored: BrowserTab = {
+        ...tabToRestore,
+        id: restoredId,
+        suspended: false,
+        lifecycleState: 'active',
+      };
+      updateActiveWindow((win) => ({
+        ...win,
+        tabs: [...win.tabs, restored],
+        primaryTabId: restoredId,
+        activeWorkspace: restored.workspaceId,
+        focusedPane: 'primary',
+      }));
+      if (!isInternalUrl(restored.url)) {
+        sendToHost({ type: 'tabNavigate', tabId: restoredId, url: restored.url });
+      }
+      return rest;
+    });
+  }, [updateActiveWindow]);
+
+  const handleDuplicateTab = useCallback(
+    (tabId: string) => {
+      updateActiveWindow((win) => {
+        const idx = win.tabs.findIndex((t) => t.id === tabId);
+        if (idx === -1) return win;
+        const source = win.tabs[idx];
+        const dupId = `tab-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+        const dup: BrowserTab = {
+          ...source,
+          id: dupId,
+          pinned: false,
+          suspended: false,
+          lifecycleState: 'active',
+        };
+        const nextTabs = [...win.tabs];
+        nextTabs.splice(idx + 1, 0, dup);
+        if (!isInternalUrl(dup.url)) {
+          sendToHost({ type: 'tabNavigate', tabId: dupId, url: dup.url });
+        }
+        return {
+          ...win,
+          tabs: nextTabs,
+          primaryTabId: dupId,
+          focusedPane: 'primary',
+        };
+      });
+    },
+    [updateActiveWindow],
+  );
+
+  const handleTogglePinTab = useCallback(
+    (tabId: string) => {
+      updateActiveWindow((win) => ({
+        ...win,
+        tabs: win.tabs.map((t) => (t.id === tabId ? { ...t, pinned: !t.pinned } : t)),
+      }));
+    },
+    [updateActiveWindow],
+  );
+
+  const handleToggleMuteTab = useCallback(
+    (tabId: string) => {
+      updateActiveWindow((win) => ({
+        ...win,
+        tabs: win.tabs.map((t) => {
+          if (t.id !== tabId) return t;
+          const nextMuted = !t.muted;
+          sendToHost({ type: 'setTabMuted', tabId, muted: nextMuted });
+          return { ...t, muted: nextMuted };
+        }),
+      }));
+    },
+    [updateActiveWindow],
+  );
+
+  const handleCloseOtherTabs = useCallback(
+    (tabId: string) => {
+      updateActiveWindow((win) => {
+        const toClose = win.tabs.filter((t) => t.id !== tabId && !t.pinned);
+        if (toClose.length === 0) return win;
+        toClose.forEach((t) => sendToHost({ type: 'closeTab', tabId: t.id }));
+        if (!win.incognito) {
+          setClosedTabs((prev) => [...toClose, ...prev].slice(0, 25));
+        }
+        const remaining = win.tabs.filter((t) => t.id === tabId || t.pinned);
+        return {
+          ...win,
+          tabs: remaining,
+          primaryTabId: tabId,
+          secondaryTabId:
+            win.secondaryTabId && remaining.some((t) => t.id === win.secondaryTabId)
+              ? win.secondaryTabId
+              : null,
+          focusedPane: 'primary',
+        };
+      });
+    },
+    [updateActiveWindow],
+  );
+
+  const handleCloseTabsToRight = useCallback(
+    (tabId: string) => {
+      updateActiveWindow((win) => {
+        const idx = win.tabs.findIndex((t) => t.id === tabId);
+        if (idx === -1) return win;
+        const toClose = win.tabs.slice(idx + 1).filter((t) => !t.pinned);
+        if (toClose.length === 0) return win;
+        toClose.forEach((t) => sendToHost({ type: 'closeTab', tabId: t.id }));
+        if (!win.incognito) {
+          setClosedTabs((prev) => [...toClose, ...prev].slice(0, 25));
+        }
+        const closeSet = new Set(toClose.map((t) => t.id));
+        const remaining = win.tabs.filter((t) => !closeSet.has(t.id));
+        return {
+          ...win,
+          tabs: remaining,
+          primaryTabId: closeSet.has(win.primaryTabId) ? tabId : win.primaryTabId,
+          secondaryTabId:
+            win.secondaryTabId && closeSet.has(win.secondaryTabId) ? null : win.secondaryTabId,
+        };
+      });
+    },
+    [updateActiveWindow],
+  );
+
   const handleBack = useCallback(() => {
+    if (!isInternalUrl(focusedTab.url) && focusedTab.canGoBack) {
+      triggerLoadSweep();
+      sendToHost({ type: 'tabBack', tabId: focusedTab.id });
+      return;
+    }
     if (focusedTab.historyIndex <= 0) return;
     const nextIdx = focusedTab.historyIndex - 1;
     const targetUrl = focusedTab.history[nextIdx];
@@ -750,6 +1002,11 @@ export default function App() {
   }, [focusedTab, triggerLoadSweep, recordHistory, updateActiveWindow]);
 
   const handleForward = useCallback(() => {
+    if (!isInternalUrl(focusedTab.url) && focusedTab.canGoForward) {
+      triggerLoadSweep();
+      sendToHost({ type: 'tabForward', tabId: focusedTab.id });
+      return;
+    }
     if (focusedTab.historyIndex >= focusedTab.history.length - 1) return;
     const nextIdx = focusedTab.historyIndex + 1;
     const targetUrl = focusedTab.history[nextIdx];
@@ -874,7 +1131,14 @@ export default function App() {
           ? win.tabs.map((t) => {
               if (t.id !== candidate.id) return t;
               const meta = resolvePageMetadata(candidate.url);
-              return { ...t, suspended: false, memoryMb: meta.memoryMb, threads: meta.threads, gpuMb: meta.gpuMb };
+              return {
+                ...t,
+                suspended: false,
+                lifecycleState: 'active' as const,
+                memoryMb: meta.memoryMb,
+                threads: meta.threads,
+                gpuMb: meta.gpuMb,
+              };
             })
           : win.tabs;
         return { ...win, tabs: nextTabs, secondaryTabId: candidate.id };
@@ -911,7 +1175,14 @@ export default function App() {
           ? win.tabs.map((t) => {
               if (t.id !== tabId) return t;
               const meta = resolvePageMetadata(target.url);
-              return { ...t, suspended: false, memoryMb: meta.memoryMb, threads: meta.threads, gpuMb: meta.gpuMb };
+              return {
+                ...t,
+                suspended: false,
+                lifecycleState: 'active' as const,
+                memoryMb: meta.memoryMb,
+                threads: meta.threads,
+                gpuMb: meta.gpuMb,
+              };
             })
           : win.tabs;
         return {
@@ -987,6 +1258,53 @@ export default function App() {
     },
     [focusedTab],
   );
+
+  const handleBookmarkAllTabs = useCallback(() => {
+    const tabsToSave = tabs.filter(
+      (t) =>
+        t.url &&
+        t.url !== 'volt://newtab' &&
+        t.url !== 'kestrel://newtab' &&
+        t.url !== 'about:blank',
+    );
+    if (tabsToSave.length === 0) {
+      showToast('No open web pages to bookmark.');
+      return;
+    }
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const folderName = `Session ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const folderId = `folder-${Date.now()}`;
+    const folderItem: BookmarkItem = {
+      id: folderId,
+      title: folderName,
+      url: '',
+      domain: 'Folder',
+      category: 'Folder',
+      faviconKind: 'web',
+      isFolder: true,
+    };
+    const newItems: BookmarkItem[] = tabsToSave.map((t, idx) => {
+      let domain = t.url;
+      try {
+        domain = t.url.startsWith('volt://') ? t.url : new URL(t.url).hostname;
+      } catch {
+        domain = t.url;
+      }
+      return {
+        id: `bm-${Date.now()}-${idx}`,
+        title: t.title || domain || t.url,
+        url: t.url,
+        domain,
+        category: 'Saved',
+        faviconKind: t.faviconKind,
+        faviconUrl: t.faviconUrl,
+        folderId,
+      };
+    });
+    setBookmarks((prev) => [folderItem, ...newItems, ...prev]);
+    showToast(`Bookmarked ${tabsToSave.length} tab${tabsToSave.length === 1 ? '' : 's'} into "${folderName}"`);
+  }, [tabs, showToast]);
 
   const handleUpdateBookmark = useCallback(
     (id: string, patch: Partial<Pick<BookmarkItem, 'title' | 'folderId'>>) => {
@@ -1094,28 +1412,94 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key.toLowerCase() === 'k') {
+      const key = e.key.toLowerCase();
+      if (mod && key === 'k') {
         e.preventDefault();
         setCommandOpen((o) => !o);
-      } else if (mod && e.shiftKey && e.key.toLowerCase() === 'n') {
+      } else if (mod && e.shiftKey && key === 'n') {
         e.preventDefault();
         handleNewIncognitoWindow();
-      } else if (mod && e.shiftKey && e.key.toLowerCase() === 'b') {
+      } else if (mod && e.shiftKey && key === 'b') {
         e.preventDefault();
         updateSettings({ showBookmarkBar: !settings.showBookmarkBar });
+      } else if (mod && e.shiftKey && key === 't') {
+        e.preventDefault();
+        handleReopenClosedTab();
+      } else if (mod && e.shiftKey && key === 'a') {
+        e.preventDefault();
+        setCommandOpen(true);
+      } else if (mod && e.shiftKey && key === 'd') {
+        e.preventDefault();
+        handleBookmarkAllTabs();
+      } else if (mod && e.shiftKey && key === 'r') {
+        e.preventDefault();
+        triggerLoadSweep();
+        if (!isInternalUrl(focusedTab.url)) {
+          sendToHost({ type: 'tabReload', tabId: focusedTab.id, hard: true });
+        }
+      } else if (mod && e.shiftKey && key === 'i') {
+        e.preventDefault();
+        sendToHost({ type: 'openDevTools', tabId: focusedTab.id });
+      } else if (e.key === 'F12') {
+        e.preventDefault();
+        sendToHost({ type: 'openDevTools', tabId: focusedTab.id });
+      } else if (mod && !e.shiftKey && key === 't') {
+        e.preventDefault();
+        handleNewTab('volt://newtab');
+      } else if (mod && !e.shiftKey && key === 'w') {
+        e.preventDefault();
+        handleCloseTab(focusedTab.id);
+      } else if (mod && e.key === 'Tab') {
+        e.preventDefault();
+        if (tabs.length > 1) {
+          const idx = tabs.findIndex((t) => t.id === primaryTab.id);
+          const nextIdx = e.shiftKey
+            ? (idx - 1 + tabs.length) % tabs.length
+            : (idx + 1) % tabs.length;
+          handleSelectTab(tabs[nextIdx].id);
+        }
+      } else if (mod && !e.shiftKey && e.key >= '1' && e.key <= '8') {
+        e.preventDefault();
+        const target = tabs[Number(e.key) - 1];
+        if (target) handleSelectTab(target.id);
+      } else if (mod && !e.shiftKey && e.key === '9') {
+        e.preventDefault();
+        const last = tabs[tabs.length - 1];
+        if (last) handleSelectTab(last.id);
       } else if (mod && e.key === '\\') {
         e.preventDefault();
         handleToggleSplitView();
-      } else if (mod && e.key.toLowerCase() === 'l') {
+      } else if ((mod && key === 'l') || (e.altKey && key === 'd')) {
         e.preventDefault();
         setFocusOmniboxTrigger((n) => n + 1);
-      } else if (e.altKey && e.key.toLowerCase() === 't') {
+      } else if ((mod && !e.shiftKey && key === 'r') || e.key === 'F5') {
+        e.preventDefault();
+        triggerLoadSweep();
+        if (!isInternalUrl(focusedTab.url)) {
+          sendToHost({ type: 'tabReload', tabId: focusedTab.id, hard: false });
+        }
+      } else if (e.altKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handleBack();
+      } else if (e.altKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleForward();
+      } else if (mod && !e.shiftKey && key === 'h') {
+        e.preventDefault();
+        navigateFocusedTabRef.current('volt://history');
+      } else if (mod && !e.shiftKey && key === 'j') {
+        e.preventDefault();
+        navigateFocusedTabRef.current('volt://downloads');
+      } else if (mod && !e.shiftKey && key === 'd') {
+        e.preventDefault();
+        handleToggleBookmark();
+      } else if (e.altKey && key === 't') {
         e.preventDefault();
         handleNewTab('volt://newtab');
-      } else if (e.altKey && e.key.toLowerCase() === 'n') {
+      } else if (e.altKey && key === 'n') {
         e.preventDefault();
         handleNewWindow();
-      } else if (e.altKey && e.key.toLowerCase() === 's') {
+      } else if (e.altKey && key === 's') {
         e.preventDefault();
         updateSettings({ sidebarCollapsed: !settings.sidebarCollapsed });
       } else if (mod && (e.key === '=' || e.key === '+' || e.key === 'Add')) {
@@ -1127,15 +1511,21 @@ export default function App() {
       } else if (mod && e.key === '0') {
         e.preventDefault();
         handleResetZoom();
-      } else if (mod && e.key.toLowerCase() === 'f') {
+      } else if (mod && key === 'f') {
         e.preventDefault();
         handleOpenFind();
       } else if (e.key === 'F11') {
         e.preventDefault();
         handleToggleFullscreen();
-      } else if (e.key === 'Escape' && findOpen) {
-        e.preventDefault();
-        closeFind();
+      } else if (e.key === 'Escape') {
+        if (findOpen) {
+          e.preventDefault();
+          closeFind();
+        } else {
+          setCommandOpen(false);
+          setContextMenu(null);
+          setCloseAllPopoversTrigger((n) => n + 1);
+        }
       }
     };
     let pinchAccum = 0;
@@ -1161,15 +1551,114 @@ export default function App() {
         else handleZoomOut();
       }
     };
+    const onHostShortcut = (ev: Event) => {
+      const code = (ev as CustomEvent<string>).detail;
+      switch (code) {
+        case 'newTab':
+          handleNewTab('volt://newtab');
+          break;
+        case 'closeTab':
+          handleCloseTab(focusedTab.id);
+          break;
+        case 'reopenClosedTab':
+          handleReopenClosedTab();
+          break;
+        case 'nextTab':
+          if (tabs.length > 1) {
+            const idx = tabs.findIndex((t) => t.id === primaryTab.id);
+            handleSelectTab(tabs[(idx + 1) % tabs.length].id);
+          }
+          break;
+        case 'prevTab':
+          if (tabs.length > 1) {
+            const idx = tabs.findIndex((t) => t.id === primaryTab.id);
+            handleSelectTab(tabs[(idx - 1 + tabs.length) % tabs.length].id);
+          }
+          break;
+        case 'focusOmnibox':
+          setFocusOmniboxTrigger((n) => n + 1);
+          break;
+        case 'reload':
+        case 'hardReload':
+          triggerLoadSweep();
+          if (!isInternalUrl(focusedTab.url)) {
+            sendToHost({
+              type: 'tabReload',
+              tabId: focusedTab.id,
+              hard: code === 'hardReload',
+            });
+          }
+          break;
+        case 'back':
+          handleBack();
+          break;
+        case 'forward':
+          handleForward();
+          break;
+        case 'find':
+          handleOpenFind();
+          break;
+        case 'history':
+          navigateFocusedTabRef.current('volt://history');
+          break;
+        case 'downloads':
+          navigateFocusedTabRef.current('volt://downloads');
+          break;
+        case 'bookmarkTab':
+          handleToggleBookmark();
+          break;
+        case 'bookmarkAllTabs':
+          handleBookmarkAllTabs();
+          break;
+        case 'toggleBookmarkBar':
+          updateSettings({ showBookmarkBar: !settings.showBookmarkBar });
+          break;
+        case 'zoomIn':
+          handleZoomIn();
+          break;
+        case 'zoomOut':
+          handleZoomOut();
+          break;
+        case 'resetZoom':
+          handleResetZoom();
+          break;
+        case 'fullscreen':
+          handleToggleFullscreen();
+          break;
+        case 'devTools':
+          sendToHost({ type: 'openDevTools', tabId: focusedTab.id });
+          break;
+        default:
+          if (code.startsWith('tab')) {
+            const n = Number(code.slice(3));
+            if (n === 9 && tabs.length > 0) {
+              handleSelectTab(tabs[tabs.length - 1].id);
+            } else if (n >= 1 && n <= 8 && tabs[n - 1]) {
+              handleSelectTab(tabs[n - 1].id);
+            }
+          }
+          break;
+      }
+    };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('kestrel-shortcut', onHostShortcut);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('kestrel-shortcut', onHostShortcut);
     };
   }, [
     handleToggleSplitView,
     handleNewTab,
+    handleCloseTab,
+    handleReopenClosedTab,
+    handleSelectTab,
+    handleBack,
+    handleForward,
+    handleToggleBookmark,
+    handleBookmarkAllTabs,
+    triggerLoadSweep,
     handleNewWindow,
     handleNewIncognitoWindow,
     handleZoomIn,
@@ -1179,6 +1668,10 @@ export default function App() {
     handleToggleFullscreen,
     findOpen,
     closeFind,
+    focusedTab.id,
+    focusedTab.url,
+    primaryTab.id,
+    tabs,
     settings.sidebarCollapsed,
     settings.showBookmarkBar,
     settings.pinchToZoom,
@@ -1212,6 +1705,7 @@ export default function App() {
   );
 
   handleNewTabRef.current = handleNewTab;
+  navigateFocusedTabRef.current = navigateFocusedTab;
 
   // Native Rust Host IPC Event Subscription
   useEffect(() => {
@@ -1291,6 +1785,9 @@ export default function App() {
           setSystemMemory(ev.memory);
           break;
         case 'tabTitleChanged':
+          if (ev.title.trim() === 'blank' || ev.title.trim() === 'about:blank') {
+            break;
+          }
           setWindows((prev) =>
             prev.map((w) => ({
               ...w,
@@ -1299,6 +1796,14 @@ export default function App() {
           );
           break;
         case 'tabUrlChanged':
+          if (
+            !ev.url.trim() ||
+            ev.url.trim() === 'blank' ||
+            ev.url === 'about:blank' ||
+            ev.url.startsWith('about:')
+          ) {
+            break;
+          }
           setWindows((prev) =>
             prev.map((w) => ({
               ...w,
@@ -1365,6 +1870,10 @@ export default function App() {
         case 'findMatchesUpdated':
           setFindMatchInfo({ current: ev.current, total: ev.total });
           break;
+        case 'findOverlayClosed':
+          setFindOpen(false);
+          setFindMatchInfo(null);
+          break;
         case 'tabZoomRequested':
           setWindows((prev) =>
             prev.map((w) => ({
@@ -1394,16 +1903,20 @@ export default function App() {
           break;
         case 'tabLoadingChanged':
           setIsNavigating(ev.loading);
-          if (ev.loadMs != null) {
-            setWindows((prev) =>
-              prev.map((w) => ({
-                ...w,
-                tabs: w.tabs.map((t) =>
-                  t.id === ev.tabId ? { ...t, lastLoadMs: ev.loadMs! } : t,
-                ),
-              })),
-            );
-          }
+          setWindows((prev) =>
+            prev.map((w) => ({
+              ...w,
+              tabs: w.tabs.map((t) => {
+                if (t.id !== ev.tabId) return t;
+                const nextPhase = ev.phase ?? (ev.loading ? 'loading' : 'idle');
+                return {
+                  ...t,
+                  loadingPhase: nextPhase,
+                  lastLoadMs: ev.loadMs != null ? ev.loadMs : t.lastLoadMs,
+                };
+              }),
+            })),
+          );
           break;
         case 'trackerBlocked':
           setWindows((prev) =>
@@ -1428,7 +1941,94 @@ export default function App() {
           );
           break;
         case 'openNewTab':
+          if (document.activeElement instanceof HTMLElement) {
+            document.activeElement.blur();
+          }
           handleNewTabRef.current(ev.url);
+          break;
+        case 'openBackgroundTab':
+          setWindows((prev) =>
+            prev.map((w, idx) => {
+              if (idx !== 0 && prev.length > 1) {
+                // Target active window via ref or current first window fallback
+              }
+              const meta = resolvePageMetadata(ev.url);
+              const bgId = `tab-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+              const newTab: BrowserTab = {
+                id: bgId,
+                workspaceId: w.activeWorkspace,
+                title: meta.title,
+                url: ev.url,
+                history: [ev.url],
+                historyIndex: 0,
+                suspended: false,
+                readerMode: false,
+                memoryMb: meta.memoryMb,
+                threads: meta.threads,
+                gpuMb: meta.gpuMb,
+                pid: 4200 + Math.floor(Math.random() * 500),
+                blockedTrackers: meta.blockedTrackers,
+                lastLoadMs: 12,
+                faviconKind: meta.faviconKind,
+              };
+              if (!isInternalUrl(ev.url)) {
+                sendToHost({ type: 'tabNavigate', tabId: bgId, url: ev.url });
+              }
+              return { ...w, tabs: [...w.tabs, newTab] };
+            }),
+          );
+          break;
+        case 'webviewFocused':
+          setCommandOpen(false);
+          setContextMenu(null);
+          setCloseAllPopoversTrigger((n) => n + 1);
+          break;
+        case 'tabHistoryChanged':
+          setWindows((prev) =>
+            prev.map((w) => ({
+              ...w,
+              tabs: w.tabs.map((t) =>
+                t.id === ev.tabId
+                  ? {
+                      ...t,
+                      canGoBack: ev.canGoBack,
+                      canGoForward: ev.canGoForward,
+                      url:
+                        ev.url &&
+                        ev.url.trim().length > 0 &&
+                        ev.url.trim() !== 'blank' &&
+                        ev.url !== 'about:blank' &&
+                        !ev.url.startsWith('about:')
+                          ? ev.url
+                          : t.url,
+                    }
+                  : t,
+              ),
+            })),
+          );
+          break;
+        case 'tabLifecycleChanged':
+          setWindows((prev) =>
+            prev.map((w) => ({
+              ...w,
+              tabs: w.tabs.map((t) => {
+                if (t.id !== ev.tabId) return t;
+                return {
+                  ...t,
+                  lifecycleState: ev.state,
+                  suspended: ev.state === 'suspended' || ev.state === 'unloaded',
+                  scrollX: ev.scrollX ?? t.scrollX,
+                  scrollY: ev.scrollY ?? t.scrollY,
+                  memoryMb: ev.state === 'unloaded' ? 0 : ev.state === 'suspended' ? 0.2 : t.memoryMb,
+                  threads: ev.state === 'unloaded' || ev.state === 'suspended' ? 0 : t.threads,
+                  gpuMb: ev.state === 'unloaded' || ev.state === 'suspended' ? 0 : t.gpuMb,
+                };
+              }),
+            })),
+          );
+          break;
+        case 'shortcutTriggered':
+          window.dispatchEvent(new CustomEvent('kestrel-shortcut', { detail: ev.action }));
           break;
         case 'downloadUpdate':
           setDownloads((prev) => {
@@ -1543,9 +2143,13 @@ export default function App() {
       const r = el.getBoundingClientRect();
       return { x: r.left, y: r.top, width: r.width, height: r.height };
     };
-    const primaryVisible = !primaryTab.suspended && !isInternalUrl(primaryTab.url);
+    const primaryVisible =
+      !primaryTab.suspended &&
+      !isInternalUrl(primaryTab.url);
     const secondaryVisible =
-      Boolean(secondaryTab) && !secondaryTab!.suspended && !isInternalUrl(secondaryTab!.url);
+      Boolean(secondaryTab) &&
+      !secondaryTab!.suspended &&
+      !isInternalUrl(secondaryTab!.url);
 
     const effectiveOverlayRect =
       contextMenuOverlayRect ??
@@ -1695,6 +2299,19 @@ export default function App() {
             onCloseTab={handleCloseTab}
             onNewTab={handleNewTab}
             onReorderTabs={handleReorderTabs}
+            onDuplicateTab={handleDuplicateTab}
+            onTogglePinTab={handleTogglePinTab}
+            onToggleMuteTab={handleToggleMuteTab}
+            onCloseOtherTabs={handleCloseOtherTabs}
+            onCloseTabsToRight={handleCloseTabsToRight}
+            onReopenClosedTab={handleReopenClosedTab}
+            canReopenClosedTab={closedTabs.length > 0}
+            onReloadTab={(tabId) => {
+              const target = tabs.find((t) => t.id === tabId);
+              if (target && !isInternalUrl(target.url)) {
+                sendToHost({ type: 'tabReload', tabId, hard: false });
+              }
+            }}
             onCycleWindow={handleCycleWindow}
             onMinimizeWindow={() => {
               if (isNativeHost()) {
@@ -1772,6 +2389,11 @@ export default function App() {
                 sendToHost({ type: 'tabReload', tabId: focusedTab.id });
               }
             }}
+            onStopLoading={() => {
+              if (!isInternalUrl(focusedTab.url)) {
+                sendToHost({ type: 'tabStop', tabId: focusedTab.id });
+              }
+            }}
             onHome={() => navigateFocusedTab('volt://newtab')}
             onNavigateUrl={navigateFocusedTab}
             onSelectTab={handleSelectTab}
@@ -1780,6 +2402,11 @@ export default function App() {
             onNewIncognitoWindow={handleNewIncognitoWindow}
             onToggleBookmark={handleToggleBookmark}
             onBookmarkToFolder={handleBookmarkToFolder}
+            onBookmarkAllTabs={handleBookmarkAllTabs}
+            onReopenClosedTab={handleReopenClosedTab}
+            canReopenClosedTab={closedTabs.length > 0}
+            onOpenDevTools={() => sendToHost({ type: 'openDevTools', tabId: focusedTab.id })}
+            closeAllPopoversTrigger={closeAllPopoversTrigger}
             onUpdateBookmark={handleUpdateBookmark}
             onRemoveBookmark={handleRemoveBookmark}
             onCreateBookmarkFolder={handleCreateBookmarkFolder}
@@ -1859,9 +2486,10 @@ export default function App() {
             />
           )}
 
-          {findOpen && (
-            <div className="h-9 shrink-0 flex items-center justify-end gap-2 px-3 bg-zinc-100/95 dark:bg-[#161B22] border-b border-zinc-200 dark:border-zinc-800">
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#0D1117] border border-zinc-300 dark:border-zinc-700 w-80">
+          {/* Viewport Canvas (Single or Dual Split Panes) */}
+          <main ref={splitContainerRef} className="flex-1 min-h-0 flex relative">
+            {findOpen && (!isNativeHost() || isInternalUrl(focusedTab.url)) && (
+              <div className="absolute top-2 right-4 z-40 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/95 dark:bg-[#1E232D]/95 border border-zinc-300 dark:border-zinc-700 shadow-[0_8px_24px_rgba(0,0,0,0.18)] dark:shadow-[0_10px_28px_rgba(0,0,0,0.5)] w-80 backdrop-blur-md">
                 <Search className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
                 <input
                   ref={findInputRef}
@@ -1873,11 +2501,7 @@ export default function App() {
                     if (findTimerRef.current) window.clearTimeout(findTimerRef.current);
                     if (!q) {
                       setFindMatchInfo(null);
-                      if (isNativeHost() && !isInternalUrl(focusedTab.url)) {
-                        sendToHost({ type: 'findInPage', tabId: focusedTab.id, query: '', forward: true, clear: true });
-                      } else {
-                        runFind('', true, 0);
-                      }
+                      runFind('', true, 0);
                       return;
                     }
                     runFind(q, true, 0);
@@ -1929,11 +2553,7 @@ export default function App() {
                   <X className="w-3.5 h-3.5" />
                 </button>
               </div>
-            </div>
-          )}
-
-          {/* Viewport Canvas (Single or Dual Split Panes) */}
-          <main ref={splitContainerRef} className="flex-1 min-h-0 flex relative">
+            )}
             {/* Primary Pane */}
             <section
               onClick={() => updateActiveWindow((win) => ({ ...win, focusedPane: 'primary' }))}
@@ -2341,6 +2961,16 @@ export default function App() {
           >
             Bookmark this page
           </button>
+        </div>
+      )}
+
+      {toastMessage && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700/80 bg-white/95 dark:bg-[#1E222A]/95 text-xs font-medium text-zinc-800 dark:text-zinc-100 shadow-lg backdrop-blur-md"
+        >
+          {toastMessage}
         </div>
       )}
 

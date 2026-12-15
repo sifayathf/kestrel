@@ -39,6 +39,8 @@ export type UiCommand =
       secondaryUrl: string | null;
       primaryRect: ViewportRect | null;
       secondaryRect: ViewportRect | null;
+      primaryHiddenForPreview?: boolean;
+      secondaryHiddenForPreview?: boolean;
       overlayOpen: boolean;
       overlayRect?: ViewportRect | null;
       incognito?: boolean;
@@ -47,9 +49,12 @@ export type UiCommand =
   | { type: 'tabNavigate'; tabId: string; url: string }
   | { type: 'tabBack'; tabId: string }
   | { type: 'tabForward'; tabId: string }
-  | { type: 'tabReload'; tabId: string }
+  | { type: 'tabReload'; tabId: string; hard?: boolean }
+  | { type: 'tabStop'; tabId: string }
   | { type: 'suspendTab'; tabId: string }
   | { type: 'closeTab'; tabId: string }
+  | { type: 'openDevTools'; tabId: string }
+  | { type: 'setTabMuted'; tabId: string; muted: boolean }
   | { type: 'toggleReaderMode'; tabId: string; enabled: boolean; theme: 'dark' | 'light' }
   | { type: 'saveState'; state: PersistedState }
   | { type: 'startDownload'; url: string; filename: string }
@@ -58,7 +63,14 @@ export type UiCommand =
   | { type: 'importFromChrome'; importBookmarks: boolean; importHistory: boolean }
   | { type: 'openNewWindow'; incognito: boolean; url?: string }
   | { type: 'setTabZoom'; tabId: string; zoom: number }
-  | { type: 'findInPage'; tabId: string; query: string; forward: boolean; clear?: boolean; step?: number };
+  | { type: 'findInPage'; tabId: string; query: string; forward: boolean; clear?: boolean; step?: number }
+  | {
+      type: 'setFindOverlay';
+      open: boolean;
+      tabId: string;
+      viewportRect: ViewportRect | null;
+      dark: boolean;
+    };
 
 export type HostEvent =
   | {
@@ -76,6 +88,7 @@ export type HostEvent =
   | { type: 'tabZoomChanged'; tabId: string; zoom: number }
   | { type: 'fullscreenChanged'; fullscreen: boolean }
   | { type: 'findMatchesUpdated'; tabId: string; current: number; total: number }
+  | { type: 'findOverlayClosed' }
   | {
       type: 'contextMenuRequested';
       tabId: string;
@@ -86,10 +99,33 @@ export type HostEvent =
       imgUrl: string | null;
       selection: string | null;
     }
-  | { type: 'tabLoadingChanged'; tabId: string; loading: boolean; loadMs: number | null }
+  | {
+      type: 'tabLoadingChanged';
+      tabId: string;
+      loading: boolean;
+      loadMs: number | null;
+      phase?: 'idle' | 'connecting' | 'loading' | 'dom_ready';
+    }
   | { type: 'trackerBlocked'; tabId: string; delta: number }
   | { type: 'tabAutoSuspended'; tabIds: string[] }
+  | {
+      type: 'tabLifecycleChanged';
+      tabId: string;
+      state: 'active' | 'background' | 'suspended' | 'unloaded';
+      scrollX?: number;
+      scrollY?: number;
+    }
+  | { type: 'webviewFocused'; tabId: string }
+  | {
+      type: 'tabHistoryChanged';
+      tabId: string;
+      canGoBack: boolean;
+      canGoForward: boolean;
+      url: string | null;
+    }
   | { type: 'openNewTab'; url: string }
+  | { type: 'openBackgroundTab'; url: string }
+  | { type: 'shortcutTriggered'; action: string }
   | {
       type: 'downloadUpdate';
       id: string;

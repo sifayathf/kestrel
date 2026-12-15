@@ -25,6 +25,9 @@ use wry::WebViewBuilderExtUnix;
 #[cfg(target_os = "windows")]
 use wry::WebViewExtWindows;
 
+#[cfg(target_os = "windows")]
+mod webview_com;
+
 #[derive(RustEmbed)]
 #[folder = "../../dist"]
 struct FrontendAssets;
@@ -55,6 +58,10 @@ enum UiCommand {
         secondary_url: Option<String>,
         primary_rect: Option<ViewportRect>,
         secondary_rect: Option<ViewportRect>,
+        #[serde(default)]
+        primary_hidden_for_preview: bool,
+        #[serde(default)]
+        secondary_hidden_for_preview: bool,
         overlay_open: bool,
         #[serde(default)]
         overlay_rect: Option<ViewportRect>,
@@ -78,6 +85,12 @@ enum UiCommand {
     #[serde(rename_all = "camelCase")]
     TabReload {
         tab_id: String,
+        #[serde(default)]
+        hard: bool,
+    },
+    #[serde(rename_all = "camelCase")]
+    TabStop {
+        tab_id: String,
     },
     #[serde(rename_all = "camelCase")]
     SuspendTab {
@@ -86,6 +99,15 @@ enum UiCommand {
     #[serde(rename_all = "camelCase")]
     CloseTab {
         tab_id: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    OpenDevTools {
+        tab_id: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    SetTabMuted {
+        tab_id: String,
+        muted: bool,
     },
     #[serde(rename_all = "camelCase")]
     ToggleReaderMode {
@@ -133,6 +155,15 @@ enum UiCommand {
         #[serde(default)]
         step: Option<i32>,
     },
+    #[serde(rename_all = "camelCase")]
+    SetFindOverlay {
+        open: bool,
+        tab_id: String,
+        #[serde(default)]
+        viewport_rect: Option<ViewportRect>,
+        #[serde(default)]
+        dark: bool,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -165,6 +196,7 @@ enum HostEvent {
         current: usize,
         total: usize,
     },
+    FindOverlayClosed,
     #[serde(rename_all = "camelCase")]
     ContextMenuRequested {
         tab_id: String,
@@ -180,13 +212,34 @@ enum HostEvent {
         tab_id: String,
         loading: bool,
         load_ms: Option<u64>,
+        phase: Option<String>,
     },
     #[serde(rename_all = "camelCase")]
     TrackerBlocked { tab_id: String, delta: u32 },
     #[serde(rename_all = "camelCase")]
     TabAutoSuspended { tab_ids: Vec<String> },
     #[serde(rename_all = "camelCase")]
+    TabLifecycleChanged {
+        tab_id: String,
+        state: String,
+        scroll_x: Option<f64>,
+        scroll_y: Option<f64>,
+    },
+    #[serde(rename_all = "camelCase")]
+    WebviewFocused { tab_id: String },
+    #[serde(rename_all = "camelCase")]
+    TabHistoryChanged {
+        tab_id: String,
+        can_go_back: bool,
+        can_go_forward: bool,
+        url: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
     OpenNewTab { url: String },
+    #[serde(rename_all = "camelCase")]
+    OpenBackgroundTab { url: String },
+    #[serde(rename_all = "camelCase")]
+    ShortcutTriggered { action: String },
     #[serde(rename_all = "camelCase")]
     DownloadUpdate {
         id: String,
@@ -218,13 +271,27 @@ struct ManagedWebView {
     url: String,
     last_rect: Option<(i32, i32, i32, i32)>,
     visible: bool,
+    lifecycle: &'static str,
+    last_back_action: Option<(String, Instant)>,
+    scroll_x: f64,
+    scroll_y: f64,
+}
+
+struct FindOverlayState {
+    window: Window,
+    webview: WebView,
+    tab_id: String,
+    viewport_rect: ViewportRect,
+    visible: bool,
 }
 
 struct BrowserWindowState {
     window: Window,
     chrome_webview: WebView,
+    find_overlay: Option<FindOverlayState>,
     content_webviews: HashMap<String, ManagedWebView>,
     tab_zooms: HashMap<String, f64>,
+    pending_scrolls: HashMap<String, (f64, f64)>,
     current_primary_id: String,
     current_secondary_id: Option<String>,
     launch_mode: &'static str,
@@ -317,8 +384,10 @@ fn create_browser_window(
     BrowserWindowState {
         window,
         chrome_webview,
+        find_overlay: None,
         content_webviews: HashMap::new(),
         tab_zooms: HashMap::new(),
+        pending_scrolls: HashMap::new(),
         current_primary_id: String::new(),
         current_secondary_id: None,
         launch_mode,
@@ -329,8 +398,242 @@ fn create_browser_window(
     }
 }
 
+const FIND_OVERLAY_HTML: &str = r#"<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 36px; margin: 0; padding: 0; background: #ffffff; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body.dark { background: #1e232d; }
+  .box {
+    width: 100%; height: 36px; margin: 0;
+    display: flex; align-items: center; gap: 6px; padding: 0 10px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1px solid #d4d4d8;
+    color: #18181b;
+  }
+  body.dark .box {
+    background: #1e232d;
+    border-color: #3f3f46;
+    color: #f4f4f5;
+  }
+  .icon { width: 14px; height: 14px; opacity: 0.55; flex-shrink: 0; }
+  input {
+    flex: 1; min-width: 0; border: none; outline: none; background: transparent;
+    font-size: 12px; color: inherit;
+  }
+  input::placeholder { color: #a1a1aa; }
+  .count { font-size: 11px; font-family: ui-monospace, monospace; opacity: 0.7; white-space: nowrap; padding: 0 4px; }
+  button {
+    width: 22px; height: 22px; border: none; border-radius: 6px; background: transparent;
+    color: inherit; opacity: 0.7; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  button:hover { opacity: 1; background: rgba(128,128,128,0.16); }
+</style>
+</head>
+<body>
+  <div class="box">
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+    <input id="q" type="text" placeholder="Find in page..." />
+    <span id="c" class="count"></span>
+    <button id="prev" title="Previous match (Shift+Enter)">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m18 15-6-6-6 6"/></svg>
+    </button>
+    <button id="next" title="Next match (Enter)">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <button id="close" title="Close (Esc)">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+  </div>
+  <script>
+    const q = document.getElementById('q');
+    const c = document.getElementById('c');
+    q.addEventListener('input', () => {
+      if (!q.value) c.textContent = '';
+      window.ipc.postMessage('find:' + q.value);
+    });
+    q.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        window.ipc.postMessage(e.shiftKey ? 'prev:' + q.value : 'next:' + q.value);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        window.ipc.postMessage('close');
+      }
+    });
+    document.getElementById('prev').addEventListener('click', () => window.ipc.postMessage('prev:' + q.value));
+    document.getElementById('next').addEventListener('click', () => window.ipc.postMessage('next:' + q.value));
+    document.getElementById('close').addEventListener('click', () => window.ipc.postMessage('close'));
+    window.__kestrelOpenFind = (dark) => {
+      document.body.classList.toggle('dark', Boolean(dark));
+      setTimeout(() => { q.focus(); q.select(); }, 10);
+    };
+    window.__kestrelSetMatches = (cur, tot) => {
+      if (!q.value) { c.textContent = ''; return; }
+      c.textContent = tot === 0 ? '0 of 0' : (cur + ' of ' + tot);
+    };
+  </script>
+</body>
+</html>"#;
+
+fn position_find_overlay(main_win: &Window, overlay_win: &Window, overlay_wv: &WebView, vp: &ViewportRect) {
+    let scale = main_win.scale_factor();
+    let safe_vp_y = vp.y.max(48.0);
+    #[cfg(target_os = "windows")]
+    {
+        use tao::platform::windows::WindowExtWindows;
+        use windows::Win32::Foundation::{HWND, POINT};
+        use windows::Win32::Graphics::Gdi::ClientToScreen;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER,
+        };
+        let mut client_origin = POINT { x: 0, y: 0 };
+        let main_hwnd = HWND(main_win.hwnd() as *mut _);
+        unsafe {
+            let _ = ClientToScreen(main_hwnd, &mut client_origin);
+        }
+        let x = client_origin.x + ((vp.x + vp.width - 320.0 - 16.0) * scale).round() as i32;
+        let y = client_origin.y + ((safe_vp_y + 8.0) * scale).round() as i32;
+        let w = (320.0 * scale).round() as i32;
+        let h = (36.0 * scale).round() as i32;
+        unsafe {
+            let _ = SetWindowPos(
+                HWND(overlay_win.hwnd() as *mut _),
+                HWND::default(),
+                x,
+                y,
+                w,
+                h,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            );
+        }
+        let _ = overlay_wv.set_bounds(Rect {
+            position: LogicalPosition::new(0.0, 0.0).into(),
+            size: LogicalSize::new(320.0, 36.0).into(),
+        });
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = overlay_wv;
+        if let Ok(inner_pos) = main_win.inner_position() {
+            let x = inner_pos.x + ((vp.x + vp.width - 320.0 - 16.0) * scale).round() as i32;
+            let y = inner_pos.y + ((safe_vp_y + 8.0) * scale).round() as i32;
+            overlay_win.set_outer_position(tao::dpi::PhysicalPosition::new(x, y));
+            overlay_win.set_inner_size(LogicalSize::new(320.0, 36.0));
+        }
+    }
+}
+
+fn create_find_overlay(
+    target: &EventLoopWindowTarget<UserEvent>,
+    main_win: &Window,
+    web_context: &mut WebContext,
+    proxy: &EventLoopProxy<UserEvent>,
+    tab_id: String,
+    viewport_rect: ViewportRect,
+) -> Option<FindOverlayState> {
+    let mut wb = WindowBuilder::new()
+        .with_title("")
+        .with_inner_size(LogicalSize::new(320.0, 36.0))
+        .with_min_inner_size(LogicalSize::new(320.0, 36.0))
+        .with_max_inner_size(LogicalSize::new(320.0, 36.0))
+        .with_decorations(false)
+        .with_resizable(false)
+        .with_visible(false);
+
+    #[cfg(target_os = "windows")]
+    {
+        use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
+        wb = wb.with_skip_taskbar(true).with_owner_window(main_win.hwnd());
+    }
+
+    let overlay_win = wb.build(target).ok()?;
+    #[cfg(target_os = "windows")]
+    {
+        use tao::platform::windows::WindowExtWindows;
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWINDOWATTRIBUTE};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SetWindowLongW, SetWindowPos, GWL_STYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
+            SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_POPUP,
+        };
+        let hwnd = HWND(overlay_win.hwnd() as *mut _);
+        let pref: u32 = 2; // DWMWCP_ROUND
+        unsafe {
+            SetWindowLongW(hwnd, GWL_STYLE, WS_POPUP.0 as i32);
+            let _ = SetWindowPos(
+                hwnd,
+                HWND::default(),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+            );
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWINDOWATTRIBUTE(33), // DWMWA_WINDOW_CORNER_PREFERENCE
+                &pref as *const u32 as *const _,
+                std::mem::size_of::<u32>() as u32,
+            );
+        }
+    }
+    let main_win_id = main_win.id();
+    let proxy_ipc = proxy.clone();
+    let wv = WebViewBuilder::with_web_context(web_context)
+        .with_html(FIND_OVERLAY_HTML)
+        .with_ipc_handler(move |req| {
+            let body = req.body();
+            let _ = proxy_ipc.send_event(UserEvent::Host {
+                window_id: Some(main_win_id),
+                event: HostEvent::TabZoomRequested {
+                    tab_id: "__find_ipc__".to_string(),
+                    direction: body.to_string(),
+                },
+            });
+        })
+        .build(&overlay_win)
+        .ok()?;
+
+    position_find_overlay(main_win, &overlay_win, &wv, &viewport_rect);
+    Some(FindOverlayState {
+        window: overlay_win,
+        webview: wv,
+        tab_id,
+        viewport_rect,
+        visible: false,
+    })
+}
+
 fn serve_embedded_asset(path: &str) -> HttpResponse<std::borrow::Cow<'static, [u8]>> {
     let clean = path.trim_start_matches('/');
+    if let Some(rel) = clean.strip_prefix("previews/") {
+        let safe_name = std::path::Path::new(rel)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("");
+        if !safe_name.is_empty() {
+            let preview_path = std::env::temp_dir()
+                .join("kestrel_previews")
+                .join(safe_name);
+            if let Ok(bytes) = std::fs::read(&preview_path) {
+                return HttpResponse::builder()
+                    .status(200)
+                    .header("Content-Type", "image/jpeg")
+                    .header("Cache-Control", "no-store")
+                    .body(std::borrow::Cow::Owned(bytes))
+                    .unwrap();
+            }
+        }
+        return HttpResponse::builder()
+            .status(404)
+            .header("Content-Type", "text/plain")
+            .body(std::borrow::Cow::Borrowed(b"Preview not found".as_slice()))
+            .unwrap();
+    }
     let key = if clean.is_empty() { "index.html" } else { clean };
 
     let asset = FrontendAssets::get(key).or_else(|| FrontendAssets::get("index.html"));
@@ -400,6 +703,7 @@ fn build_content_webview(
     shield: Arc<TrackerShield>,
     shield_level: Arc<Mutex<ShieldLevel>>,
     proxy: EventLoopProxy<UserEvent>,
+    restore_scroll: Option<(f64, f64)>,
 ) -> Option<WebView> {
     let win_id = window.id();
     let tab_id_nav = tab_id.to_string();
@@ -407,12 +711,14 @@ fn build_content_webview(
     let tab_id_load = tab_id.to_string();
     let tab_id_new_win = tab_id.to_string();
     let tab_id_ipc = tab_id.to_string();
+    let tab_id_com = tab_id.to_string();
     let proxy_nav = proxy.clone();
     let proxy_title = proxy.clone();
     let proxy_load = proxy.clone();
     let proxy_new_win = proxy.clone();
     let proxy_dl = proxy.clone();
     let proxy_ipc = proxy.clone();
+    let proxy_com = proxy.clone();
     let shield_nav = shield.clone();
     let level_nav = shield_level.clone();
     let load_start = Arc::new(Mutex::new(Instant::now()));
@@ -442,7 +748,8 @@ fn build_content_webview(
             true
         })
         .with_document_title_changed_handler(move |title| {
-            if !title.trim().is_empty() {
+            let trimmed = title.trim();
+            if !trimmed.is_empty() && trimmed != "blank" && trimmed != "about:blank" {
                 let _ = proxy_title.send_event(UserEvent::Host {
                     window_id: Some(win_id),
                     event: HostEvent::TabTitleChanged {
@@ -461,6 +768,7 @@ fn build_content_webview(
                         tab_id: tab_id_load.clone(),
                         loading: true,
                         load_ms: None,
+                        phase: Some("connecting".to_string()),
                     },
                 });
             }
@@ -481,6 +789,7 @@ fn build_content_webview(
                         tab_id: tab_id_load.clone(),
                         loading: false,
                         load_ms: Some(elapsed.max(1)),
+                        phase: Some("idle".to_string()),
                     },
                 });
             }
@@ -532,13 +841,30 @@ fn build_content_webview(
   if (window.__kestrelInputHooked) return;
   window.__kestrelInputHooked = true;
   window.addEventListener('keydown', (e) => {
+    const mod = e.ctrlKey || e.metaKey;
     if (e.key === 'F11') {
       e.preventDefault();
       window.ipc && window.ipc.postMessage('kestrel:fullscreen');
       return;
     }
-    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (e.key === 'F12' || (mod && e.shiftKey && e.key.toLowerCase() === 'i')) {
+      e.preventDefault();
+      window.ipc && window.ipc.postMessage('kestrel:shortcut:devtools');
+      return;
+    }
+    if (e.key === 'F5') {
+      e.preventDefault();
+      window.ipc && window.ipc.postMessage('kestrel:shortcut:reload');
+      return;
+    }
+    if (e.altKey && !mod) {
+      if (e.key === 'ArrowLeft') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:back'); return; }
+      if (e.key === 'ArrowRight') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:forward'); return; }
+      if (e.key.toLowerCase() === 'd') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:focus_omnibox'); return; }
+    }
+    if (!mod || e.altKey) return;
     const k = e.key;
+    const kl = k.toLowerCase();
     if (k === '=' || k === '+' || k === 'Add') {
       e.preventDefault();
       window.ipc && window.ipc.postMessage('kestrel:zoom:in');
@@ -548,8 +874,49 @@ fn build_content_webview(
     } else if (k === '0') {
       e.preventDefault();
       window.ipc && window.ipc.postMessage('kestrel:zoom:reset');
+    } else if (e.shiftKey && kl === 't') {
+      e.preventDefault();
+      window.ipc && window.ipc.postMessage('kestrel:shortcut:reopen_tab');
+    } else if (e.shiftKey && kl === 'd') {
+      e.preventDefault();
+      window.ipc && window.ipc.postMessage('kestrel:shortcut:bookmark_all');
+    } else if (e.shiftKey && kl === 'b') {
+      e.preventDefault();
+      window.ipc && window.ipc.postMessage('kestrel:shortcut:toggle_bookmarks');
+    } else if (e.shiftKey && kl === 'r') {
+      e.preventDefault();
+      window.ipc && window.ipc.postMessage('kestrel:shortcut:hard_reload');
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      window.ipc && window.ipc.postMessage(e.shiftKey ? 'kestrel:shortcut:prev_tab' : 'kestrel:shortcut:next_tab');
+    } else if (!e.shiftKey) {
+      if (kl === 't') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:new_tab'); }
+      else if (kl === 'w') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:close_tab'); }
+      else if (kl === 'l') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:focus_omnibox'); }
+      else if (kl === 'r') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:reload'); }
+      else if (kl === 'f') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:find'); }
+      else if (kl === 'h') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:history'); }
+      else if (kl === 'j') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:downloads'); }
+      else if (kl === 'd') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:bookmark'); }
+      else if (k >= '1' && k <= '9') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:tab_' + k); }
     }
   }, { capture: true });
+  window.addEventListener('auxclick', (e) => {
+    if (e.button !== 1) return;
+    const target = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
+    const link = target && target.closest ? target.closest('a[href]') : null;
+    if (link && link.href && (link.href.startsWith('http://') || link.href.startsWith('https://'))) {
+      e.preventDefault();
+      window.ipc && window.ipc.postMessage('kestrel:bg_tab:' + link.href);
+    }
+  }, { capture: true });
+  let scrollTimer = 0;
+  window.addEventListener('scroll', () => {
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => {
+      window.ipc && window.ipc.postMessage('kestrel:scroll:' + Math.round(window.scrollX) + ':' + Math.round(window.scrollY));
+    }, 350);
+  }, { passive: true });
   window.addEventListener('wheel', (e) => {
     if (!e.ctrlKey) return;
     // Let precision touchpad pinch gestures (small pixel deltaY) flow natively to WebView2's 60fps optical pinch-to-zoom.
@@ -707,13 +1074,15 @@ fn build_content_webview(
                     },
                 });
             } else if let Some(url) = msg.strip_prefix("kestrel:url:") {
-                let _ = proxy_ipc.send_event(UserEvent::Host {
-                    window_id: Some(win_id),
-                    event: HostEvent::TabUrlChanged {
-                        tab_id: tab_id_ipc.clone(),
-                        url: url.to_string(),
-                    },
-                });
+                if url != "about:blank" && !url.starts_with("about:") {
+                    let _ = proxy_ipc.send_event(UserEvent::Host {
+                        window_id: Some(win_id),
+                        event: HostEvent::TabUrlChanged {
+                            tab_id: tab_id_ipc.clone(),
+                            url: url.to_string(),
+                        },
+                    });
+                }
             } else if let Some(fav) = msg.strip_prefix("kestrel:favicon:") {
                 let _ = proxy_ipc.send_event(UserEvent::Host {
                     window_id: Some(win_id),
@@ -732,6 +1101,33 @@ fn build_content_webview(
                         tab_id: tab_id_ipc.clone(),
                         current,
                         total,
+                    },
+                });
+            } else if let Some(bg_url) = msg.strip_prefix("kestrel:bg_tab:") {
+                let _ = proxy_ipc.send_event(UserEvent::Host {
+                    window_id: Some(win_id),
+                    event: HostEvent::OpenBackgroundTab {
+                        url: bg_url.to_string(),
+                    },
+                });
+            } else if let Some(action) = msg.strip_prefix("kestrel:shortcut:") {
+                let _ = proxy_ipc.send_event(UserEvent::Host {
+                    window_id: Some(win_id),
+                    event: HostEvent::ShortcutTriggered {
+                        action: action.to_string(),
+                    },
+                });
+            } else if let Some(scroll_str) = msg.strip_prefix("kestrel:scroll:") {
+                let mut parts = scroll_str.split(':');
+                let sx = parts.next().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
+                let sy = parts.next().and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
+                let _ = proxy_ipc.send_event(UserEvent::Host {
+                    window_id: Some(win_id),
+                    event: HostEvent::TabLifecycleChanged {
+                        tab_id: tab_id_ipc.clone(),
+                        state: "scroll".to_string(),
+                        scroll_x: Some(sx),
+                        scroll_y: Some(sy),
                     },
                 });
             } else if let Some(json_str) = msg.strip_prefix("kestrel:contextmenu:") {
@@ -755,15 +1151,26 @@ fn build_content_webview(
     if !init_js.is_empty() && !is_exempt_url {
         builder = builder.with_initialization_script(&init_js);
     }
+    if let Some((sx, sy)) = restore_scroll {
+        if sx > 0.0 || sy > 0.0 {
+            let scroll_js = format!(
+                "window.addEventListener('DOMContentLoaded',()=>{{setTimeout(()=>window.scrollTo({sx},{sy}),60)}},{{once:true}});"
+            );
+            builder = builder.with_initialization_script(&scroll_js);
+        }
+    }
 
     #[cfg(not(target_os = "linux"))]
     {
-        builder.build_as_child(window).ok()
+        let block_ads = *shield_level.lock().unwrap() != ShieldLevel::Off;
+        let wv = builder.build_as_child(window).ok()?;
+        webview_com::attach_com_handlers(&wv, tab_id_com, win_id, proxy_com, block_ads);
+        Some(wv)
     }
 
     #[cfg(target_os = "linux")]
     {
-        let _ = window;
+        let _ = (window, tab_id_com, proxy_com);
         builder.build_gtk(gtk_box).ok()
     }
 }
@@ -1052,14 +1459,26 @@ fn import_from_chrome(import_bookmarks: bool, import_history: bool) -> HostEvent
 }
 
 fn main() {
+    let mut last_state: Option<PersistedState> = load_state();
+    let perf_mode = last_state
+        .as_ref()
+        .map(|s| s.settings.performance_mode)
+        .unwrap_or(PerformanceMode::Frugal);
+
     #[cfg(target_os = "windows")]
     if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
+        let args = match perf_mode {
+            PerformanceMode::Frugal => {
+                "--enable-gpu-rasterization --enable-pinch --process-per-site --renderer-process-limit=4 --disable-features=msWebOOUI,msPdfOOUI,BackForwardCache"
+            }
+            PerformanceMode::Performance => {
+                "--enable-gpu-rasterization --enable-pinch --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-features=msWebOOUI,msPdfOOUI"
+            }
+        };
+        eprintln!("[kestrel] WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = {args}");
         // Safety: called single-threaded at the start of main() before spawning threads.
         unsafe {
-            std::env::set_var(
-                "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-                "--enable-gpu-rasterization --enable-pinch --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-features=msWebOOUI,msPdfOOUI",
-            );
+            std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", args);
         }
     }
 
@@ -1073,12 +1492,7 @@ fn main() {
         "normal"
     };
 
-    let mut last_state: Option<PersistedState> = load_state();
-    if let Some(ref st) = last_state {
-        apply_process_priority(st.settings.performance_mode);
-    } else {
-        apply_process_priority(PerformanceMode::Frugal);
-    }
+    apply_process_priority(perf_mode);
 
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -1125,6 +1539,29 @@ fn main() {
             Event::NewEvents(StartCause::Init) => {}
             Event::WindowEvent {
                 window_id,
+                event: WindowEvent::Moved(_),
+                ..
+            }
+            | Event::WindowEvent {
+                window_id,
+                event: WindowEvent::Resized(_),
+                ..
+            } => {
+                if let Some(win_state) = windows_map.get(&window_id) {
+                    if let Some(ref ov) = win_state.find_overlay {
+                        if ov.visible {
+                            if win_state.window.is_minimized() {
+                                ov.window.set_visible(false);
+                            } else {
+                                ov.window.set_visible(true);
+                                position_find_overlay(&win_state.window, &ov.window, &ov.webview, &ov.viewport_rect);
+                            }
+                        }
+                    }
+                }
+            }
+            Event::WindowEvent {
+                window_id,
                 event: WindowEvent::CloseRequested,
                 ..
             } => {
@@ -1145,12 +1582,137 @@ fn main() {
                 UserEvent::Host { window_id, event: host_ev } => {
                     if let Some(wid) = window_id {
                         if let Some(win_state) = windows_map.get_mut(&wid) {
-                            if let HostEvent::TabUrlChanged { ref tab_id, ref url } = host_ev {
-                                if let Some(managed) = win_state.content_webviews.get_mut(tab_id) {
-                                    managed.url = url.clone();
+                            let mut forward_to_chrome = true;
+                            match &host_ev {
+                                HostEvent::TabTitleChanged { title, .. } => {
+                                    let trimmed = title.trim();
+                                    if trimmed == "blank" || trimmed == "about:blank" {
+                                        forward_to_chrome = false;
+                                    }
                                 }
+                                HostEvent::TabUrlChanged { tab_id, url } => {
+                                    if url == "about:blank" || url.starts_with("about:") {
+                                        forward_to_chrome = false;
+                                    } else if let Some(managed) =
+                                        win_state.content_webviews.get_mut(tab_id)
+                                    {
+                                        managed.url = url.clone();
+                                        if let Some((ref from_url, ts)) = managed.last_back_action {
+                                            if ts.elapsed() < Duration::from_millis(700)
+                                                && url == from_url
+                                            {
+                                                managed.last_back_action = None;
+                                                #[cfg(target_os = "windows")]
+                                                {
+                                                    let _ = webview_com::go_back(&managed.webview);
+                                                }
+                                            } else if url != from_url {
+                                                managed.last_back_action = None;
+                                            }
+                                        }
+                                    }
+                                }
+                                HostEvent::TabHistoryChanged { tab_id, url, .. } => {
+                                    if let Some(managed) = win_state.content_webviews.get_mut(tab_id) {
+                                        if let Some((ref from_url, ts)) = managed.last_back_action {
+                                            if ts.elapsed() < Duration::from_millis(700)
+                                                && url.as_deref() == Some(from_url.as_str())
+                                            {
+                                                managed.last_back_action = None;
+                                                #[cfg(target_os = "windows")]
+                                                {
+                                                    let _ = webview_com::go_back(&managed.webview);
+                                                }
+                                            } else if url.as_deref() != Some(from_url.as_str()) {
+                                                managed.last_back_action = None;
+                                            }
+                                        }
+                                    }
+                                }
+                                HostEvent::TabLifecycleChanged { tab_id, state, scroll_x, scroll_y, .. } => {
+                                    if state == "scroll" {
+                                        if let Some(managed) = win_state.content_webviews.get_mut(tab_id) {
+                                            if let Some(sx) = scroll_x {
+                                                managed.scroll_x = *sx;
+                                            }
+                                            if let Some(sy) = scroll_y {
+                                                managed.scroll_y = *sy;
+                                            }
+                                        }
+                                        forward_to_chrome = false;
+                                    }
+                                }
+                                HostEvent::TabZoomRequested { tab_id, direction } if tab_id == "__find_ipc__" => {
+                                    forward_to_chrome = false;
+                                    if direction == "close" {
+                                        let mut target_tid = None;
+                                        if let Some(ref mut ov) = win_state.find_overlay {
+                                            ov.visible = false;
+                                            ov.window.set_visible(false);
+                                            target_tid = Some(ov.tab_id.clone());
+                                        }
+                                        if let Some(tid) = target_tid {
+                                            if let Some(managed) = win_state.content_webviews.get(&tid) {
+                                                let _ = managed.webview.evaluate_script(
+                                                    "window.__kestrelFind && window.__kestrelFind('', 0, true);",
+                                                );
+                                                let _ = managed.webview.focus();
+                                            }
+                                        }
+                                        emit_to_chrome(
+                                            &win_state.chrome_webview,
+                                            &HostEvent::FindOverlayClosed,
+                                        );
+                                    } else if let Some(q) = direction.strip_prefix("find:") {
+                                        if let Some(ref ov) = win_state.find_overlay {
+                                            if let Some(managed) = win_state.content_webviews.get(&ov.tab_id) {
+                                                if q.is_empty() {
+                                                    let _ = managed.webview.evaluate_script(
+                                                        "window.__kestrelFind && window.__kestrelFind('', 0, true);",
+                                                    );
+                                                } else if let Ok(q_json) = serde_json::to_string(q) {
+                                                    let _ = managed.webview.evaluate_script(&format!(
+                                                        "window.__kestrelFind && window.__kestrelFind({q_json}, 0, false);"
+                                                    ));
+                                                }
+                                            }
+                                        }
+                                    } else if let Some(q) = direction.strip_prefix("next:") {
+                                        if let Some(ref ov) = win_state.find_overlay {
+                                            if let Some(managed) = win_state.content_webviews.get(&ov.tab_id) {
+                                                if let Ok(q_json) = serde_json::to_string(q) {
+                                                    let _ = managed.webview.evaluate_script(&format!(
+                                                        "window.__kestrelFind && window.__kestrelFind({q_json}, 1, false);"
+                                                    ));
+                                                }
+                                            }
+                                        }
+                                    } else if let Some(q) = direction.strip_prefix("prev:") {
+                                        if let Some(ref ov) = win_state.find_overlay {
+                                            if let Some(managed) = win_state.content_webviews.get(&ov.tab_id) {
+                                                if let Ok(q_json) = serde_json::to_string(q) {
+                                                    let _ = managed.webview.evaluate_script(&format!(
+                                                        "window.__kestrelFind && window.__kestrelFind({q_json}, -1, false);"
+                                                    ));
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                HostEvent::FindMatchesUpdated { current, total, .. } => {
+                                    if let Some(ref ov) = win_state.find_overlay {
+                                        if ov.visible {
+                                            let _ = ov.webview.evaluate_script(&format!(
+                                                "window.__kestrelSetMatches && window.__kestrelSetMatches({current}, {total});"
+                                            ));
+                                        }
+                                    }
+                                }
+                                _ => {}
                             }
-                            emit_to_chrome(&win_state.chrome_webview, &host_ev);
+                            if forward_to_chrome {
+                                emit_to_chrome(&win_state.chrome_webview, &host_ev);
+                            }
                         }
                     } else {
                         for win_state in windows_map.values() {
@@ -1160,39 +1722,186 @@ fn main() {
                 }
                 UserEvent::Tick => {
                     if let Some(ref st) = last_state {
-                        if st.settings.performance_mode == PerformanceMode::Frugal
-                            && st.settings.auto_suspend_tabs
-                        {
-                            let mut trimmed = false;
-                            for win_state in windows_map.values_mut() {
+                        if st.settings.performance_mode == PerformanceMode::Frugal {
+                            const MAX_WARM_TABS: usize = 4; // active + 3 MRU
+                            const SOFT_SUSPEND_SECS: u64 = 120;
+                            const HARD_UNLOAD_SECS: u64 = 600;
+                            const MAX_RESIDENT_TABS: usize = 14; // 4 warm + 10 suspended
+
+                            #[cfg(target_os = "windows")]
+                            let high_ram_pressure = webview_com::system_memory_load_percent() > 93;
+                            #[cfg(not(target_os = "windows"))]
+                            let high_ram_pressure = false;
+
+                            for (&win_id, win_state) in windows_map.iter_mut() {
                                 if win_state.current_primary_id.is_empty() {
                                     continue;
                                 }
-                                let idle_ids = activity.collect_idle_tabs(
-                                    &st.tabs,
-                                    &win_state.current_primary_id,
-                                    win_state.current_secondary_id.as_deref(),
-                                );
-                                if !idle_ids.is_empty() {
-                                    for id in &idle_ids {
-                                        win_state.content_webviews.remove(id);
+
+                                // Collect background non-pinned, non-audio candidates sorted by most-recently-used first (lowest idle_secs)
+                                let mut candidates: Vec<(String, u64)> = Vec::new();
+                                for (tid, managed) in win_state.content_webviews.iter() {
+                                    if tid == &win_state.current_primary_id
+                                        || win_state.current_secondary_id.as_deref() == Some(tid.as_str())
+                                        || managed.lifecycle == "unloading"
+                                    {
+                                        continue;
                                     }
+                                    let is_pinned = st
+                                        .tabs
+                                        .iter()
+                                        .find(|t| &t.id == tid)
+                                        .map(|t| t.pinned)
+                                        .unwrap_or(false);
+                                    if is_pinned {
+                                        continue;
+                                    }
+                                    #[cfg(target_os = "windows")]
+                                    if webview_com::is_playing_audio(&managed.webview) {
+                                        continue;
+                                    }
+                                    let idle = activity.idle_secs(tid).unwrap_or(0);
+                                    candidates.push((tid.clone(), idle));
+                                }
+
+                                // Sort ascending by idle_secs: index 0..3 are MRU (keep warm)
+                                candidates.sort_by_key(|c| c.1);
+
+                                let active_count = usize::from(
+                                    win_state.content_webviews.contains_key(&win_state.current_primary_id),
+                                ) + usize::from(
+                                    win_state
+                                        .current_secondary_id
+                                        .as_ref()
+                                        .map(|id| win_state.content_webviews.contains_key(id))
+                                        .unwrap_or(false),
+                                );
+                                let warm_bg_slots = MAX_WARM_TABS.saturating_sub(active_count);
+                                let total_resident = win_state.content_webviews.len();
+                                let mut excess_resident = total_resident.saturating_sub(MAX_RESIDENT_TABS);
+                                let emergency_evict = high_ram_pressure && total_resident > MAX_WARM_TABS;
+                                let mut emergency_budget = if emergency_evict {
+                                    total_resident.saturating_sub(MAX_WARM_TABS)
+                                } else {
+                                    0
+                                };
+
+                                // Tier 3: Discard oldest tabs first if > MAX_RESIDENT_TABS, idle >= HARD_UNLOAD_SECS, or RAM > 93% (when > MAX_WARM_TABS)
+                                let mut to_discard: Vec<String> = Vec::new();
+                                for (tid, idle) in candidates.iter().rev() {
+                                    if excess_resident > 0 || *idle >= HARD_UNLOAD_SECS || emergency_budget > 0 {
+                                        to_discard.push(tid.clone());
+                                        if excess_resident > 0 {
+                                            excess_resident -= 1;
+                                        }
+                                        if emergency_budget > 0 {
+                                            emergency_budget -= 1;
+                                        }
+                                    }
+                                }
+
+                                let discard_set: std::collections::HashSet<&str> =
+                                    to_discard.iter().map(|s| s.as_str()).collect();
+
+                                // Tier 2: Soft suspend background tabs beyond warm_bg_slots that are idle >= SOFT_SUSPEND_SECS
+                                for (idx, (tid, idle)) in candidates.iter().enumerate() {
+                                    if discard_set.contains(tid.as_str()) {
+                                        continue;
+                                    }
+                                    if idx >= warm_bg_slots && *idle >= SOFT_SUSPEND_SECS {
+                                        if let Some(managed) = win_state.content_webviews.get_mut(tid) {
+                                            if managed.lifecycle != "suspended" {
+                                                #[cfg(target_os = "windows")]
+                                                {
+                                                    webview_com::set_memory_target_low(&managed.webview, true);
+                                                    webview_com::try_suspend(&managed.webview);
+                                                }
+                                                managed.lifecycle = "suspended";
+                                                emit_to_chrome(
+                                                    &win_state.chrome_webview,
+                                                    &HostEvent::TabLifecycleChanged {
+                                                        tab_id: tid.clone(),
+                                                        state: "suspended".to_string(),
+                                                        scroll_x: None,
+                                                        scroll_y: None,
+                                                    },
+                                                );
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Tier 3: Hard unload discarded tabs directly (0 MB RAM)
+                                let mut unloaded_ids: Vec<String> = Vec::new();
+                                let mut trimmed = false;
+                                for tid in to_discard {
+                                    if let Some(managed) = win_state.content_webviews.remove(&tid) {
+                                        let sx = managed.scroll_x;
+                                        let sy = managed.scroll_y;
+                                        #[cfg(target_os = "windows")]
+                                        webview_com::close_webview(&managed.webview);
+                                        drop(managed);
+                                        win_state.pending_scrolls.insert(tid.clone(), (sx, sy));
+                                        emit_to_chrome(
+                                            &win_state.chrome_webview,
+                                            &HostEvent::TabLifecycleChanged {
+                                                tab_id: tid.clone(),
+                                                state: "unloaded".to_string(),
+                                                scroll_x: Some(sx),
+                                                scroll_y: Some(sy),
+                                            },
+                                        );
+                                        unloaded_ids.push(tid);
+                                        trimmed = true;
+                                    }
+                                }
+                                if !unloaded_ids.is_empty() {
                                     emit_to_chrome(
                                         &win_state.chrome_webview,
-                                        &HostEvent::TabAutoSuspended { tab_ids: idle_ids },
+                                        &HostEvent::TabAutoSuspended {
+                                            tab_ids: unloaded_ids,
+                                        },
                                     );
-                                    trimmed = true;
                                 }
-                            }
-                            if trimmed {
-                                trim_working_set();
+                                if trimmed {
+                                    trim_working_set();
+                                }
                             }
                         }
                     }
                 }
                 UserEvent::Ui { window_id, cmd } => match cmd {
                     UiCommand::Ready => {
-                        if let Some(ref st) = last_state {
+                        if let Some(ref mut st) = last_state {
+                            let heal_tab = |t: &mut kestrel_core::BrowserTab| {
+                                if t.url.starts_with("file:///")
+                                    || t.url.contains("kestrel_snapshots_live")
+                                {
+                                    if let Some(last_http) = t
+                                        .history
+                                        .iter()
+                                        .rev()
+                                        .find(|u| u.starts_with("http://") || u.starts_with("https://"))
+                                    {
+                                        t.url = last_http.clone();
+                                    } else {
+                                        t.url = "volt://newtab".to_string();
+                                    }
+                                }
+                                if t.title.contains("kestrel_snapshots_live")
+                                    || t.title.starts_with("file:///")
+                                {
+                                    t.title = t.url.clone();
+                                }
+                            };
+                            for t in st.tabs.iter_mut() {
+                                heal_tab(t);
+                            }
+                            for w in st.windows.iter_mut() {
+                                for t in w.tabs.iter_mut() {
+                                    heal_tab(t);
+                                }
+                            }
                             apply_process_priority(st.settings.performance_mode);
                         }
                         if let Some(win_state) = windows_map.get_mut(&window_id) {
@@ -1275,6 +1984,8 @@ fn main() {
                         secondary_url,
                         primary_rect,
                         secondary_rect,
+                        primary_hidden_for_preview,
+                        secondary_hidden_for_preview,
                         overlay_open,
                         overlay_rect,
                         incognito,
@@ -1293,14 +2004,18 @@ fn main() {
 
                         let hide_all = overlay_open && overlay_rect.is_none();
 
-                        let mut desired_visible: HashMap<&str, (&str, &ViewportRect)> = HashMap::new();
+                        let mut desired_visible: HashMap<&str, (&str, &ViewportRect, bool)> =
+                            HashMap::new();
                         if !hide_all {
                             if let Some(ref rect) = primary_rect {
                                 if !is_internal_url(&primary_url)
                                     && (primary_url.starts_with("http://")
                                         || primary_url.starts_with("https://"))
                                 {
-                                    desired_visible.insert(&primary_tab_id, (&primary_url, rect));
+                                    desired_visible.insert(
+                                        &primary_tab_id,
+                                        (&primary_url, rect, primary_hidden_for_preview),
+                                    );
                                 }
                             }
                             if let (Some(sec_id), Some(sec_url), Some(sec_rect)) = (
@@ -1312,7 +2027,28 @@ fn main() {
                                     && (sec_url.starts_with("http://")
                                         || sec_url.starts_with("https://"))
                                 {
-                                    desired_visible.insert(sec_id, (sec_url, sec_rect));
+                                    desired_visible.insert(
+                                        sec_id,
+                                        (sec_url, sec_rect, secondary_hidden_for_preview),
+                                    );
+                                }
+                            }
+                        }
+
+                        let is_frugal = last_state
+                            .as_ref()
+                            .map(|s| s.settings.performance_mode == PerformanceMode::Frugal)
+                            .unwrap_or(false);
+
+                        if !desired_visible.contains_key(primary_tab_id.as_str()) {
+                            if let Some(ref mut ov) = win_state.find_overlay {
+                                if ov.visible {
+                                    ov.visible = false;
+                                    ov.window.set_visible(false);
+                                    emit_to_chrome(
+                                        &win_state.chrome_webview,
+                                        &HostEvent::FindOverlayClosed,
+                                    );
                                 }
                             }
                         }
@@ -1321,6 +2057,20 @@ fn main() {
                             if !desired_visible.contains_key(tid.as_str()) && managed.visible {
                                 let _ = managed.webview.set_visible(false);
                                 managed.visible = false;
+                                if is_frugal && managed.lifecycle == "active" {
+                                    #[cfg(target_os = "windows")]
+                                    webview_com::set_memory_target_low(&managed.webview, true);
+                                    managed.lifecycle = "background";
+                                    emit_to_chrome(
+                                        &win_state.chrome_webview,
+                                        &HostEvent::TabLifecycleChanged {
+                                            tab_id: tid.clone(),
+                                            state: "background".to_string(),
+                                            scroll_x: None,
+                                            scroll_y: None,
+                                        },
+                                    );
+                                }
                             }
                         }
 
@@ -1331,7 +2081,7 @@ fn main() {
                             None
                         };
 
-                        for (tid, (turl, rect)) in desired_visible {
+                        for (tid, (turl, rect, hidden_for_preview)) in desired_visible {
                             let quantized = (
                                 rect.x.round() as i32,
                                 rect.y.round() as i32,
@@ -1339,6 +2089,24 @@ fn main() {
                                 rect.height.round() as i32,
                             );
                             if let Some(managed) = win_state.content_webviews.get_mut(tid) {
+                                if managed.lifecycle != "active" {
+                                    if managed.lifecycle == "suspended" {
+                                        #[cfg(target_os = "windows")]
+                                        webview_com::resume(&managed.webview);
+                                    }
+                                    #[cfg(target_os = "windows")]
+                                    webview_com::set_memory_target_low(&managed.webview, false);
+                                    managed.lifecycle = "active";
+                                    emit_to_chrome(
+                                        &win_state.chrome_webview,
+                                        &HostEvent::TabLifecycleChanged {
+                                            tab_id: tid.to_string(),
+                                            state: "active".to_string(),
+                                            scroll_x: None,
+                                            scroll_y: None,
+                                        },
+                                    );
+                                }
                                 if managed.url != turl {
                                     let _ = managed.webview.load_url(turl);
                                     managed.url = turl.to_string();
@@ -1347,7 +2115,12 @@ fn main() {
                                     let _ = managed.webview.set_bounds(to_wry_rect(rect));
                                     managed.last_rect = Some(quantized);
                                 }
-                                if !managed.visible {
+                                if hidden_for_preview {
+                                    if managed.visible {
+                                        let _ = managed.webview.set_visible(false);
+                                        managed.visible = false;
+                                    }
+                                } else if !managed.visible {
                                     let _ = managed.webview.set_visible(true);
                                     managed.visible = true;
                                 }
@@ -1363,6 +2136,7 @@ fn main() {
                                 } else {
                                     &mut web_context
                                 };
+                                let restore_scroll = win_state.pending_scrolls.remove(tid);
                                 if let Some(wv) = build_content_webview(
                                     &win_state.window,
                                     #[cfg(target_os = "linux")]
@@ -1375,6 +2149,7 @@ fn main() {
                                     shield.clone(),
                                     shield_level.clone(),
                                     proxy.clone(),
+                                    restore_scroll,
                                 ) {
                                     apply_webview_overlay_cutout(&wv, rect, active_cutout, scale);
                                     if let Some(&saved_zoom) = win_state.tab_zooms.get(tid) {
@@ -1382,13 +2157,32 @@ fn main() {
                                             let _ = wv.zoom(saved_zoom);
                                         }
                                     }
+                                    if hidden_for_preview {
+                                        let _ = wv.set_visible(false);
+                                    } else if !overlay_open {
+                                        let _ = wv.focus();
+                                    }
+                                    activity.touch(tid);
                                     win_state.content_webviews.insert(
                                         tid.to_string(),
                                         ManagedWebView {
                                             webview: wv,
                                             url: turl.to_string(),
                                             last_rect: Some(quantized),
-                                            visible: true,
+                                            visible: !hidden_for_preview,
+                                            lifecycle: "active",
+                                            last_back_action: None,
+                                            scroll_x: restore_scroll.map(|s| s.0).unwrap_or(0.0),
+                                            scroll_y: restore_scroll.map(|s| s.1).unwrap_or(0.0),
+                                        },
+                                    );
+                                    emit_to_chrome(
+                                        &win_state.chrome_webview,
+                                        &HostEvent::TabLifecycleChanged {
+                                            tab_id: tid.to_string(),
+                                            state: "active".to_string(),
+                                            scroll_x: restore_scroll.map(|s| s.0),
+                                            scroll_y: restore_scroll.map(|s| s.1),
                                         },
                                     );
                                 }
@@ -1401,6 +2195,7 @@ fn main() {
                                 if !is_internal_url(&url) {
                                     let _ = managed.webview.load_url(&url);
                                     managed.url = url;
+                                    let _ = managed.webview.focus();
                                 } else if managed.visible {
                                     let _ = managed.webview.set_visible(false);
                                     managed.visible = false;
@@ -1409,23 +2204,74 @@ fn main() {
                         }
                     }
                     UiCommand::TabBack { tab_id } => {
-                        if let Some(win_state) = windows_map.get(&window_id) {
-                            if let Some(managed) = win_state.content_webviews.get(&tab_id) {
-                                let _ = managed.webview.evaluate_script("window.history.back();");
+                        if let Some(win_state) = windows_map.get_mut(&window_id) {
+                            if let Some(managed) = win_state.content_webviews.get_mut(&tab_id) {
+                                #[cfg(target_os = "windows")]
+                                {
+                                    let cur_url = webview_com::current_source_url(&managed.webview)
+                                        .unwrap_or_else(|| managed.url.clone());
+                                    managed.last_back_action = Some((cur_url, Instant::now()));
+                                    if !webview_com::go_back(&managed.webview) {
+                                        let _ = managed.webview.evaluate_script("window.history.back();");
+                                    }
+                                }
+                                #[cfg(not(target_os = "windows"))]
+                                {
+                                    let _ = managed.webview.evaluate_script("window.history.back();");
+                                }
                             }
                         }
                     }
                     UiCommand::TabForward { tab_id } => {
                         if let Some(win_state) = windows_map.get(&window_id) {
                             if let Some(managed) = win_state.content_webviews.get(&tab_id) {
-                                let _ = managed.webview.evaluate_script("window.history.forward();");
+                                #[cfg(target_os = "windows")]
+                                {
+                                    if !webview_com::go_forward(&managed.webview) {
+                                        let _ = managed.webview.evaluate_script("window.history.forward();");
+                                    }
+                                }
+                                #[cfg(not(target_os = "windows"))]
+                                {
+                                    let _ = managed.webview.evaluate_script("window.history.forward();");
+                                }
                             }
                         }
                     }
-                    UiCommand::TabReload { tab_id } => {
+                    UiCommand::TabReload { tab_id, hard } => {
                         if let Some(win_state) = windows_map.get(&window_id) {
                             if let Some(managed) = win_state.content_webviews.get(&tab_id) {
-                                let _ = managed.webview.evaluate_script("window.location.reload();");
+                                if hard {
+                                    let _ = managed.webview.evaluate_script("window.location.reload(true);");
+                                } else {
+                                    let _ = managed.webview.evaluate_script("window.location.reload();");
+                                }
+                            }
+                        }
+                    }
+                    UiCommand::TabStop { tab_id } => {
+                        if let Some(win_state) = windows_map.get(&window_id) {
+                            if let Some(managed) = win_state.content_webviews.get(&tab_id) {
+                                #[cfg(target_os = "windows")]
+                                webview_com::stop_navigation(&managed.webview);
+                            }
+                        }
+                    }
+                    UiCommand::OpenDevTools { tab_id } => {
+                        if let Some(win_state) = windows_map.get(&window_id) {
+                            #[cfg(target_os = "windows")]
+                            if let Some(managed) = win_state.content_webviews.get(&tab_id) {
+                                webview_com::open_devtools(&managed.webview);
+                            } else {
+                                webview_com::open_devtools(&win_state.chrome_webview);
+                            }
+                        }
+                    }
+                    UiCommand::SetTabMuted { tab_id, muted } => {
+                        if let Some(win_state) = windows_map.get(&window_id) {
+                            if let Some(managed) = win_state.content_webviews.get(&tab_id) {
+                                #[cfg(target_os = "windows")]
+                                webview_com::set_muted(&managed.webview, muted);
                             }
                         }
                     }
@@ -1596,6 +2442,58 @@ fn main() {
                                         "window.__kestrelFind && window.__kestrelFind({q_json}, {step_delta}, false);"
                                     );
                                     let _ = managed.webview.evaluate_script(&script);
+                                }
+                            }
+                        }
+                    }
+                    UiCommand::SetFindOverlay {
+                        open,
+                        tab_id,
+                        viewport_rect,
+                        dark,
+                    } => {
+                        if let Some(win_state) = windows_map.get_mut(&window_id) {
+                            if open {
+                                let vp = viewport_rect.unwrap_or(ViewportRect {
+                                    x: 0.0,
+                                    y: 72.0,
+                                    width: 1000.0,
+                                    height: 600.0,
+                                });
+                                if win_state.find_overlay.is_none() {
+                                    let ctx = if win_state.launch_mode == "incognito" {
+                                        &mut incognito_context
+                                    } else {
+                                        &mut web_context
+                                    };
+                                    win_state.find_overlay = create_find_overlay(
+                                        event_loop_target,
+                                        &win_state.window,
+                                        ctx,
+                                        &proxy,
+                                        tab_id.clone(),
+                                        vp.clone(),
+                                    );
+                                }
+                                if let Some(ref mut ov) = win_state.find_overlay {
+                                    let was_open_same_tab = ov.visible && ov.tab_id == tab_id;
+                                    ov.tab_id = tab_id;
+                                    ov.viewport_rect = vp;
+                                    ov.visible = true;
+                                    position_find_overlay(&win_state.window, &ov.window, &ov.webview, &ov.viewport_rect);
+                                    if !was_open_same_tab {
+                                        ov.window.set_visible(true);
+                                        ov.window.set_focus();
+                                        let _ = ov.webview.evaluate_script(&format!(
+                                            "window.__kestrelOpenFind && window.__kestrelOpenFind({dark});"
+                                        ));
+                                    }
+                                }
+                            } else if let Some(ref mut ov) = win_state.find_overlay {
+                                ov.visible = false;
+                                ov.window.set_visible(false);
+                                if let Some(managed) = win_state.content_webviews.get(&tab_id) {
+                                    let _ = managed.webview.focus();
                                 }
                             }
                         }

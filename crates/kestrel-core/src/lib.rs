@@ -38,6 +38,8 @@ pub enum ThemeMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ColorSchemeId {
+    DefaultLight,
+    DefaultDark,
     ModernDark,
     ChromeDark,
     Slate,
@@ -137,6 +139,14 @@ pub struct BrowserTab {
     pub favicon_url: Option<String>,
     #[serde(default)]
     pub zoom_level: Option<f64>,
+    #[serde(default)]
+    pub lifecycle_state: Option<String>,
+    #[serde(default)]
+    pub scroll_x: Option<f64>,
+    #[serde(default)]
+    pub scroll_y: Option<f64>,
+    #[serde(default)]
+    pub muted: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -204,7 +214,7 @@ pub struct BrowserSettings {
     pub tab_shape: TabShape,
     pub tab_borders: bool,
     pub toolbar_borders: ToolbarBorderMode,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub show_bookmark_bar: bool,
     #[serde(default)]
     pub bookmark_bar_color: Option<String>,
@@ -222,6 +232,12 @@ pub struct BrowserSettings {
     pub bookmark_bar_height: Option<u16>,
     #[serde(default)]
     pub bookmark_bar_vertical_offset: Option<f64>,
+    #[serde(default = "default_true")]
+    pub show_split_button: bool,
+    #[serde(default = "default_true")]
+    pub show_themes_button: bool,
+    #[serde(default = "default_true")]
+    pub show_settings_button: bool,
     pub omnibox_border: OmniboxBorderId,
     #[serde(default)]
     pub active_tab_glow: Option<String>,
@@ -274,8 +290,8 @@ impl Default for BrowserSettings {
             tab_layout: TabLayoutMode::Horizontal,
             tab_shape: TabShape::ChromeRefresh,
             tab_borders: false,
-            toolbar_borders: ToolbarBorderMode::None,
-            show_bookmark_bar: true,
+            toolbar_borders: ToolbarBorderMode::Bottom,
+            show_bookmark_bar: false,
             bookmark_bar_color: None,
             bookmark_bar_custom_color: None,
             bookmark_bar_text_color: None,
@@ -284,6 +300,9 @@ impl Default for BrowserSettings {
             bookmark_bar_font_size: None,
             bookmark_bar_height: None,
             bookmark_bar_vertical_offset: None,
+            show_split_button: true,
+            show_themes_button: true,
+            show_settings_button: true,
             omnibox_border: OmniboxBorderId::Theme,
             active_tab_glow: None,
             tab_strip_bottom_line: None,
@@ -475,6 +494,13 @@ impl TabActivityTracker {
 
     pub fn remove(&mut self, tab_id: &str) {
         self.last_active.remove(tab_id);
+    }
+
+    pub fn idle_secs(&self, tab_id: &str) -> Option<u64> {
+        let now = now_epoch_secs();
+        self.last_active
+            .get(tab_id)
+            .map(|&ts| now.saturating_sub(ts))
     }
 
     pub fn collect_idle_tabs<'a>(

@@ -121,13 +121,15 @@ export function BookmarkBar({
     setCreatingSubFolder(false);
   };
 
-  const barHeight = Math.max(18, Math.min(36, settings.bookmarkBarHeight ?? 24));
+  const barHeight = Math.max(18, Math.min(36, settings.bookmarkBarHeight ?? 20));
   const verticalOffset = settings.bookmarkBarVerticalOffset ?? -0.5;
-  const fontPreset = BOOKMARK_BAR_FONTS.find((f) => f.id === (settings.bookmarkBarFont ?? 'system'));
+  const effectiveFontId =
+    settings.bookmarkBarFont ?? (settings.theme === 'dark' ? 'mono' : 'system');
+  const fontPreset = BOOKMARK_BAR_FONTS.find((f) => f.id === effectiveFontId);
   const fontFamily = fontPreset?.fontFamily ?? 'var(--font-sans)';
   const fontSize = settings.bookmarkBarFontSize ?? 11;
 
-  const colorPresetId = settings.bookmarkBarColor ?? 'theme';
+  const colorPresetId = settings.bookmarkBarColor ?? 'tray';
   const colorPreset = BOOKMARK_BAR_COLORS.find((c) => c.id === colorPresetId);
   const bgStyle =
     colorPresetId === 'custom'
@@ -186,7 +188,7 @@ export function BookmarkBar({
                   className="inline-flex items-center gap-1.5 min-w-0"
                 >
                   <Folder className="w-3.5 h-3.5 shrink-0 text-amber-500 dark:text-amber-400" />
-                  <span className="truncate leading-[1.2]">{bm.title}</span>
+                  <span className="truncate leading-[1.4]">{bm.title}</span>
                 </span>
               </button>
             );
@@ -202,7 +204,7 @@ export function BookmarkBar({
                 onNavigate(bm.url);
               }}
               title={`${bm.title} (${bm.url})`}
-              className={`h-[calc(100%-4px)] inline-flex items-center px-2 rounded-full font-normal leading-[1.2] transition-colors shrink-0 max-w-[172px] ${
+              className={`h-[calc(100%-4px)] inline-flex items-center px-2 rounded-full font-normal leading-[1.4] transition-colors shrink-0 max-w-[172px] ${
                 isCurrent
                   ? 'bg-black/[0.06] dark:bg-white/[0.10]'
                   : 'hover:bg-black/5 dark:hover:bg-white/10'
@@ -213,7 +215,7 @@ export function BookmarkBar({
                 className="inline-flex items-center gap-1.5 min-w-0"
               >
                 <FaviconIcon kind={bm.faviconKind} url={bm.url} className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate leading-[1.2]">{bm.title}</span>
+                <span className="truncate leading-[1.4]">{bm.title}</span>
               </span>
             </button>
           );
