@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ImageThemeCard } from '../chrome/ImageThemeCard';
 import {
   ACTIVE_TAB_GRADIENTS,
   BOOKMARK_BAR_COLORS,
@@ -80,6 +81,10 @@ export function SettingsPage({
                     7 dark themes (Modern Dark, Chrome Dark, Slate Blue, Twilight, Midnight Emerald, Obsidian Rose, Amber Dusk) and 9 authentic light themes.
                   </div>
                 </div>
+                <ImageThemeCard
+                  settings={settings}
+                  onUpdateSettings={onUpdateSettings}
+                />
                 <div className="flex flex-wrap items-center gap-1.5">
                   {COLOR_SCHEMES.map((scheme) => (
                     <button
@@ -135,7 +140,7 @@ export function SettingsPage({
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4">
+              <div className="flex flex-col gap-3 p-4">
                 <div>
                   <div className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
                     Active Tab Line &amp; Glow
@@ -144,7 +149,7 @@ export function SettingsPage({
                     Update the active tab highlight line and glow independently from the address bar.
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => onUpdateSettings({ activeTabGlow: 'same' })}
@@ -438,6 +443,9 @@ export function SettingsPage({
                     { value: 'chrome-slim', label: 'Chrome Slim' },
                     { value: 'wave-vertical', label: 'Wave Vertical' },
                     { value: 'wave-slant', label: 'Chrome Classic Slant' },
+                    { value: 'fan-deck', label: 'Fan Deck' },
+                    { value: 'fan-deck-chrome', label: 'Fan Deck Chrome' },
+                    { value: 'cascade-deck', label: 'Cascade Deck' },
                     { value: 'squared', label: 'Squared' },
                   ] as { value: TabShape; label: string }[]).map((opt) => (
                     <button

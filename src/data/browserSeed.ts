@@ -311,6 +311,22 @@ export const COLOR_SCHEMES: {
     toolbarHex: '#FFFFFF',
     accentHex: '#15803D',
   },
+  {
+    id: 'emerald-deck',
+    label: 'Emerald Deck',
+    mode: 'dark',
+    trayHex: '#071A14',
+    toolbarHex: '#194D3B',
+    accentHex: '#34D399',
+  },
+  {
+    id: 'emerald-deck-light',
+    label: 'Emerald Deck Light',
+    mode: 'light',
+    trayHex: '#C7E6DA',
+    toolbarHex: '#F5FCF9',
+    accentHex: '#059669',
+  },
 ];
 
 export const ACTIVE_TAB_GRADIENTS: {

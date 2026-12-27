@@ -58,6 +58,9 @@ export type UiCommand =
   | { type: 'toggleReaderMode'; tabId: string; enabled: boolean; theme: 'dark' | 'light' }
   | { type: 'saveState'; state: PersistedState }
   | { type: 'startDownload'; url: string; filename: string }
+  | { type: 'openDownload'; path: string }
+  | { type: 'showDownloadInFolder'; path: string }
+  | { type: 'evalInTab'; tabId: string; script: string }
   | { type: 'setPerformanceMode'; mode: 'frugal' | 'performance' }
   | { type: 'requestMemorySnapshot' }
   | { type: 'importFromChrome'; importBookmarks: boolean; importHistory: boolean }
@@ -70,6 +73,18 @@ export type UiCommand =
       tabId: string;
       viewportRect: ViewportRect | null;
       dark: boolean;
+    }
+  | {
+      type: 'pageClipStart';
+      tabId: string;
+      mode: 'full' | 'visible' | 'region';
+      layout: 'continuous' | 'a4';
+      quality: number;
+      hideSticky: boolean;
+      subfolder: string;
+      settleMs: number;
+      title: string;
+      url: string;
     };
 
 export type HostEvent =
@@ -97,7 +112,12 @@ export type HostEvent =
       linkUrl: string | null;
       linkText: string | null;
       imgUrl: string | null;
+      videoUrl?: string | null;
       selection: string | null;
+      isEditable?: boolean;
+      isFrame?: boolean;
+      frameUrl?: string | null;
+      pageUrl?: string | null;
     }
   | {
       type: 'tabLoadingChanged';
@@ -143,6 +163,16 @@ export type HostEvent =
       importedBookmarks: number;
       importedHistory: number;
       error: string | null;
+    }
+  | {
+      type: 'pageClipStatus';
+      tabId: string;
+      busy: boolean;
+      kind: 'info' | 'ok' | 'error';
+      text: string;
+      pages: number | null;
+      bytes: number | null;
+      path: string | null;
     };
 
 declare global {

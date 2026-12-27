@@ -4,17 +4,22 @@ use crate::{HostEvent, UserEvent};
 use tao::event_loop::EventLoopProxy;
 use tao::window::WindowId;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2, ICoreWebView2WebResourceRequestedEventArgs, ICoreWebView2_19, ICoreWebView2_2,
-    ICoreWebView2_3, ICoreWebView2_8, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
-    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+    ICoreWebView2, ICoreWebView2AcceleratorKeyPressedEventArgs,
+    ICoreWebView2WebResourceRequestedEventArgs, ICoreWebView2_19, ICoreWebView2_2, ICoreWebView2_3,
+    ICoreWebView2_8, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG,
+    COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
+    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
 };
 use webview2_com::{
-    ContentLoadingEventHandler, DOMContentLoadedEventHandler, FocusChangedEventHandler,
-    HistoryChangedEventHandler, NavigationCompletedEventHandler, NavigationStartingEventHandler,
-    TrySuspendCompletedHandler, WebResourceRequestedEventHandler,
+    AcceleratorKeyPressedEventHandler, CapturePreviewCompletedHandler, ContentLoadingEventHandler,
+    DOMContentLoadedEventHandler, FocusChangedEventHandler, HistoryChangedEventHandler,
+    NavigationCompletedEventHandler, NavigationStartingEventHandler, TrySuspendCompletedHandler,
+    WebResourceRequestedEventHandler,
 };
 use windows::core::{w, Interface, PWSTR};
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
 use wry::{WebView, WebViewExtWindows};
 
 const AD_BLOCK_DOMAINS: &[&str] = &[
@@ -250,6 +255,38 @@ pub fn attach_com_handlers(
         }));
         let _ = controller.add_GotFocus(&focus_handler, &mut focus_token);
 
+        let proxy_accel = proxy.clone();
+        let mut accel_token = Default::default();
+        let accel_handler = AcceleratorKeyPressedEventHandler::create(Box::new(
+            move |_ctrl, args: Option<ICoreWebView2AcceleratorKeyPressedEventArgs>| {
+                if let Some(arg) = args {
+                    let mut kind = Default::default();
+                    let mut vkey = 0u32;
+                    if arg.KeyEventKind(&mut kind).is_ok()
+                        && (kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+                            || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN)
+                        && arg.VirtualKey(&mut vkey).is_ok()
+                        && vkey == 0x46
+                    {
+                        let ctrl = GetKeyState(VK_CONTROL.0 as i32) < 0;
+                        let alt = GetKeyState(VK_MENU.0 as i32) < 0;
+                        let shift = GetKeyState(VK_SHIFT.0 as i32) < 0;
+                        if ctrl && !alt && !shift {
+                            let _ = arg.SetHandled(true);
+                            let _ = proxy_accel.send_event(UserEvent::Host {
+                                window_id: Some(win_id),
+                                event: HostEvent::ShortcutTriggered {
+                                    action: "find".to_string(),
+                                },
+                            });
+                        }
+                    }
+                }
+                Ok(())
+            },
+        ));
+        let _ = controller.add_AcceleratorKeyPressed(&accel_handler, &mut accel_token);
+
         if let Ok(core) = controller.CoreWebView2() {
             let tab_hist = tab_id.clone();
             let proxy_hist = proxy.clone();
@@ -425,6 +462,88 @@ pub fn system_memory_load_percent() -> u32 {
             status.dwMemoryLoad
         } else {
             0
+        }
+    }
+}
+
+pub fn capture_preview_jpeg(
+    wv: &WebView,
+    win_id: WindowId,
+    tab_id: String,
+    proxy: EventLoopProxy<UserEvent>,
+) {
+    use windows::Win32::Foundation::HGLOBAL;
+    use windows::Win32::System::Com::StructuredStorage::CreateStreamOnHGlobal;
+    use windows::Win32::System::Com::STREAM_SEEK_SET;
+
+    let controller = wv.controller();
+    unsafe {
+        let core = match controller.CoreWebView2() {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = proxy.send_event(UserEvent::PageClipShot {
+                    window_id: win_id,
+                    tab_id,
+                    result: Err(format!("CoreWebView2 unavailable: {e}")),
+                });
+                return;
+            }
+        };
+        let stream = match CreateStreamOnHGlobal(HGLOBAL::default(), true) {
+            Ok(s) => s,
+            Err(e) => {
+                let _ = proxy.send_event(UserEvent::PageClipShot {
+                    window_id: win_id,
+                    tab_id,
+                    result: Err(format!("CreateStreamOnHGlobal failed: {e}")),
+                });
+                return;
+            }
+        };
+        let stream_for_cb = stream.clone();
+        let handler = CapturePreviewCompletedHandler::create(Box::new(move |err| {
+            let res = if let Err(e) = err {
+                Err(format!("CapturePreview failed: {e}"))
+            } else {
+                let mut seek_pos = 0u64;
+                if let Err(e) = stream_for_cb.Seek(0, STREAM_SEEK_SET, Some(&mut seek_pos)) {
+                    Err(format!("Stream seek failed: {e}"))
+                } else {
+                    let mut bytes = Vec::new();
+                    let mut buf = [0u8; 65536];
+                    loop {
+                        let mut read = 0u32;
+                        let hr = stream_for_cb.Read(
+                            buf.as_mut_ptr() as *mut _,
+                            buf.len() as u32,
+                            Some(&mut read),
+                        );
+                        if hr.is_err() || read == 0 {
+                            break;
+                        }
+                        bytes.extend_from_slice(&buf[..read as usize]);
+                    }
+                    if bytes.is_empty() {
+                        Err("Captured screenshot was empty.".to_string())
+                    } else {
+                        Ok(bytes)
+                    }
+                }
+            };
+            let _ = proxy.send_event(UserEvent::PageClipShot {
+                window_id: win_id,
+                tab_id: tab_id.clone(),
+                result: res,
+            });
+            Ok(())
+        }));
+        if let Err(e) = core.CapturePreview(
+            COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG,
+            &stream,
+            &handler,
+        ) {
+            // Note: handler may not fire if CapturePreview returns Err immediately
+            let _ = e;
         }
     }
 }

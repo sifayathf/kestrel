@@ -24,6 +24,40 @@
   --chrome-omnibox-focus-border: #1a73e8;
 }
 
+/* Emerald Deck (Dark — Deep Forest & Vibrant Emerald) */
+:root[data-volt-scheme="emerald-deck"] {
+  --chrome-tray: #071a14;
+  --chrome-tab-inactive: #113026;
+  --chrome-tab-inactive-hover: #184234;
+  --chrome-tab-secondary: #15382c;
+  --chrome-toolbar: #194d3b;
+  --chrome-omnibox: #0d261e;
+  --chrome-omnibox-focus: #091d16;
+  --chrome-border: #235c47;
+  --chrome-tab-border: #2b6e56;
+  --chrome-tab-active-border: #34d399;
+  --chrome-tab-active-glow: rgba(52, 211, 153, 0.36);
+  --chrome-omnibox-border: #2a6a53;
+  --chrome-omnibox-focus-border: #34d399;
+}
+
+/* Emerald Deck Light (Mint Jade & Crisp Emerald) */
+:root[data-volt-scheme="emerald-deck-light"] {
+  --chrome-tray: #c7e6da;
+  --chrome-tab-inactive: #e0f2ea;
+  --chrome-tab-inactive-hover: #eef9f4;
+  --chrome-tab-secondary: #d7eee5;
+  --chrome-toolbar: #f5fcf9;
+  --chrome-omnibox: #e4f4ed;
+  --chrome-omnibox-focus: #ffffff;
+  --chrome-border: #a6d4c2;
+  --chrome-tab-border: #82baa4;
+  --chrome-tab-active-border: #059669;
+  --chrome-tab-active-glow: rgba(5, 150, 105, 0.25);
+  --chrome-omnibox-border: #8ec5b0;
+  --chrome-omnibox-focus-border: #059669;
+}
+
 /* Default Dark (Chrome Material Charcoal — colors only) */
 :root[data-volt-scheme="default-dark"] {
   --chrome-tray: #202124;

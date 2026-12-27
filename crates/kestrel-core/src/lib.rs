@@ -56,6 +56,9 @@ pub enum ColorSchemeId {
     ChromeSky,
     ChromePeach,
     ChromeSage,
+    EmeraldDeck,
+    EmeraldDeckLight,
+    CustomImage,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,6 +69,9 @@ pub enum TabShape {
     WaveVertical,
     WaveSlant,
     Squared,
+    FanDeck,
+    FanDeckChrome,
+    CascadeDeck,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -280,6 +286,20 @@ pub struct BrowserSettings {
     pub startup_behavior: StartupBehavior,
     #[serde(default)]
     pub performance_mode: PerformanceMode,
+    #[serde(default)]
+    pub custom_image_theme: Option<serde_json::Value>,
+    #[serde(default = "default_true")]
+    pub show_page_clip_button: bool,
+    #[serde(default)]
+    pub page_clip_layout: Option<String>,
+    #[serde(default)]
+    pub page_clip_quality: Option<f64>,
+    #[serde(default)]
+    pub page_clip_hide_sticky: Option<bool>,
+    #[serde(default)]
+    pub page_clip_subfolder: Option<String>,
+    #[serde(default)]
+    pub page_clip_settle_ms: Option<u64>,
 }
 
 impl Default for BrowserSettings {
@@ -328,6 +348,13 @@ impl Default for BrowserSettings {
             reader_width: "standard".to_string(),
             startup_behavior: StartupBehavior::Ask,
             performance_mode: PerformanceMode::Frugal,
+            custom_image_theme: None,
+            show_page_clip_button: true,
+            page_clip_layout: None,
+            page_clip_quality: None,
+            page_clip_hide_sticky: None,
+            page_clip_subfolder: None,
+            page_clip_settle_ms: None,
         }
     }
 }
@@ -527,4 +554,202 @@ impl TabActivityTracker {
 
 pub fn is_internal_url(url: &str) -> bool {
     url.starts_with("kestrel://") || url.starts_with("volt://")
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TabCornerGeometry {
+    pub top_left_x: f64,
+    pub bottom_left_x: f64,
+    pub top_right_x: f64,
+    pub bottom_right_x: f64,
+    pub slant_px: f64,
+    pub skew_deg: f64,
+    pub paint_order: usize,
+}
+
+/// Computes the exact horizontal corner coordinates and outward-to-inward paint order
+/// in screen coordinates (`+x` right, `+y` down: `y_top = 0`, `y_bottom = h`):
+/// - `TabShape::FanDeckChrome`: strictly `0.0` slant on ALL tabs (active & non-active).
+/// - `TabShape::FanDeck`: `0.0` slant on active; `s = min(5.0, 0.10 * width)` outward tilt
+///   (`top_x = bottom_x - s` left of active, `top_x = bottom_x + s` right of active).
+pub fn compute_tab_corner_geometry(
+    shape: TabShape,
+    index: usize,
+    active_index: usize,
+    total_tabs: usize,
+    base_x: f64,
+    width: f64,
+    height: f64,
+) -> TabCornerGeometry {
+    let s = (0.10 * width).min(5.0).max(0.0);
+    let top_dx = match shape {
+        TabShape::FanDeckChrome => 0.0,
+        TabShape::FanDeck => {
+            if index < active_index {
+                -s // `\` tilt: both top corners shift LEFT
+            } else if index > active_index {
+                s // `/` tilt: both top corners shift RIGHT
+            } else {
+                0.0
+            }
+        }
+        TabShape::CascadeDeck => {
+            let dist = index.abs_diff(active_index) as f64;
+            let cs = (0.10 * width).min(4.0 + dist * 0.5).max(0.0);
+            if index < active_index {
+                -cs
+            } else if index > active_index {
+                cs
+            } else {
+                0.0
+            }
+        }
+        _ => 0.0,
+    };
+    let skew_deg = (-top_dx / height.max(1.0)).atan().to_degrees();
+
+    // Outward-to-inward paint order:
+    // - Left side ascending: 0, 1, ..., active - 1 (so active - 1 covers active - 2)
+    // - Right side descending: n - 1, n - 2, ..., active + 1 (so active + 1 covers active + 2)
+    // - Active last on top of both neighbors
+    let paint_order = if index == active_index {
+        total_tabs + 10
+    } else if index < active_index {
+        index + 1
+    } else {
+        total_tabs.saturating_sub(index)
+    };
+
+    TabCornerGeometry {
+        top_left_x: base_x + top_dx,
+        bottom_left_x: base_x,
+        top_right_x: base_x + width + top_dx,
+        bottom_right_x: base_x + width,
+        slant_px: top_dx,
+        skew_deg,
+        paint_order,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fan_deck_chrome_and_fan_deck_geometry_for_20_tabs() {
+        let total = 20usize;
+        let active = 9usize;
+        let strip_width = 1300.0;
+        let overlap = 6.0;
+        let width = (strip_width + (total as f64 - 1.0) * overlap) / (total as f64);
+        let height = 21.0;
+
+        for shape in [TabShape::FanDeckChrome, TabShape::FanDeck] {
+            println!("=== {:?} (width={width:.2}, height={height}) ===", shape);
+            for i in [active - 2, active - 1, active, active + 1, active + 2] {
+                let base_x = (i as f64) * (width - overlap);
+                let g = compute_tab_corner_geometry(shape, i, active, total, base_x, width, height);
+                println!(
+                    "  tab[{i:2}]: top_left_x={:7.2} top_right_x={:7.2} bottom_left_x={:7.2} bottom_right_x={:7.2} s={:+5.2}px skew={:+6.2}deg z={}",
+                    g.top_left_x, g.top_right_x, g.bottom_left_x, g.bottom_right_x, g.slant_px, g.skew_deg, g.paint_order
+                );
+            }
+        }
+
+        for i in 0..total {
+            let base_x = (i as f64) * (width - overlap);
+            let chrome = compute_tab_corner_geometry(
+                TabShape::FanDeckChrome,
+                i,
+                active,
+                total,
+                base_x,
+                width,
+                height,
+            );
+            assert_eq!(chrome.top_left_x, chrome.bottom_left_x);
+            assert_eq!(chrome.top_right_x, chrome.bottom_right_x);
+            assert!(chrome.top_left_x < chrome.top_right_x);
+            assert!(chrome.bottom_left_x < chrome.bottom_right_x);
+            assert_eq!(chrome.skew_deg, 0.0);
+
+            let fan = compute_tab_corner_geometry(
+                TabShape::FanDeck,
+                i,
+                active,
+                total,
+                base_x,
+                width,
+                height,
+            );
+            assert!(fan.top_left_x < fan.top_right_x);
+            assert!(fan.bottom_left_x < fan.bottom_right_x);
+            if i < active {
+                assert!(fan.top_left_x < fan.bottom_left_x);
+                assert!(fan.top_right_x < fan.bottom_right_x);
+                assert_eq!(
+                    fan.bottom_left_x - fan.top_left_x,
+                    fan.bottom_right_x - fan.top_right_x
+                );
+            } else if i > active {
+                assert!(fan.top_left_x > fan.bottom_left_x);
+                assert!(fan.top_right_x > fan.bottom_right_x);
+                assert_eq!(
+                    fan.top_left_x - fan.bottom_left_x,
+                    fan.top_right_x - fan.bottom_right_x
+                );
+            } else {
+                assert_eq!(fan.top_left_x, fan.bottom_left_x);
+                assert_eq!(fan.top_right_x, fan.bottom_right_x);
+            }
+
+            if i > 0 && i < active {
+                let prev = compute_tab_corner_geometry(
+                    TabShape::FanDeck,
+                    i - 1,
+                    active,
+                    total,
+                    (i - 1) as f64 * (width - overlap),
+                    width,
+                    height,
+                );
+                assert!(fan.paint_order > prev.paint_order);
+            }
+            if i > active && i + 1 < total {
+                let next = compute_tab_corner_geometry(
+                    TabShape::FanDeck,
+                    i + 1,
+                    active,
+                    total,
+                    (i + 1) as f64 * (width - overlap),
+                    width,
+                    height,
+                );
+                assert!(fan.paint_order > next.paint_order);
+            }
+            if i != active {
+                let act = compute_tab_corner_geometry(
+                    TabShape::FanDeck,
+                    active,
+                    active,
+                    total,
+                    active as f64 * (width - overlap),
+                    width,
+                    height,
+                );
+                assert!(act.paint_order > fan.paint_order);
+            }
+        }
+    }
+
+    #[test]
+    fn tab_shape_serde_round_trip() {
+        let json = serde_json::to_string(&TabShape::FanDeckChrome).unwrap();
+        assert_eq!(json, "\"fan-deck-chrome\"");
+        let parsed: TabShape = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, TabShape::FanDeckChrome);
+
+        let json2 = serde_json::to_string(&TabShape::FanDeck).unwrap();
+        assert_eq!(json2, "\"fan-deck\"");
+    }
 }

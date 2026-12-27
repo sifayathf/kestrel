@@ -8,6 +8,10 @@ import { FaviconIcon } from './components/FaviconIcon';
 import { KestrelLogo } from './components/KestrelLogo';
 import { PageRenderer } from './components/pages/PageRenderer';
 import {
+  applyCustomImageThemeVars,
+  clearCustomImageThemeVars,
+} from './lib/imageThemeExtractor';
+import {
   isInternalUrl,
   isNativeHost,
   sendToHost,
@@ -219,6 +223,11 @@ export default function App() {
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [closedTabs, setClosedTabs] = useState<BrowserTab[]>([]);
   const [closeAllPopoversTrigger, setCloseAllPopoversTrigger] = useState(0);
+  const [pageClipStatus, setPageClipStatus] = useState<{
+    busy: boolean;
+    kind: 'info' | 'ok' | 'error';
+    text: string;
+  } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const showToast = useCallback((msg: string) => {
@@ -254,6 +263,11 @@ export default function App() {
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-volt-scheme', settings.colorScheme);
+    if (settings.colorScheme === 'custom-image' && settings.customImageTheme) {
+      applyCustomImageThemeVars(root, settings.customImageTheme);
+    } else {
+      clearCustomImageThemeVars(root);
+    }
     root.setAttribute('data-omnibox-border', settings.omniboxBorder);
     const resolvedTabGlow =
       settings.activeTabGlow && settings.activeTabGlow !== 'same'
@@ -307,9 +321,14 @@ export default function App() {
     } else {
       root.style.removeProperty('--chrome-tab-inactive-bg');
       root.style.removeProperty('--chrome-tab-inactive-bg-hover');
-      root.style.removeProperty('--chrome-tab-inactive');
-      root.style.removeProperty('--chrome-tab-inactive-hover');
       root.style.removeProperty('--chrome-tab-inactive-cap-right');
+      if (settings.colorScheme === 'custom-image' && settings.customImageTheme) {
+        root.style.setProperty('--chrome-tab-inactive', settings.customImageTheme.tabInactiveHex);
+        root.style.setProperty('--chrome-tab-inactive-hover', settings.customImageTheme.tabInactiveHoverHex);
+      } else {
+        root.style.removeProperty('--chrome-tab-inactive');
+        root.style.removeProperty('--chrome-tab-inactive-hover');
+      }
     }
     root.style.setProperty(
       '--chrome-tab-active-opacity',
@@ -341,6 +360,7 @@ export default function App() {
     settings.customInactiveGradientFrom,
     settings.customInactiveGradientMid,
     settings.customInactiveGradientTo,
+    settings.customImageTheme,
   ]);
 
   const triggerLoadSweep = useCallback(() => {
@@ -361,7 +381,12 @@ export default function App() {
     linkUrl: string | null;
     linkText: string | null;
     imgUrl: string | null;
+    videoUrl: string | null;
     selection: string | null;
+    isEditable: boolean;
+    isFrame: boolean;
+    frameUrl: string | null;
+    pageUrl: string | null;
   } | null>(null);
   const [contextMenuOverlayRect, setContextMenuOverlayRect] = useState<ViewportRect | null>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
@@ -1499,6 +1524,34 @@ export default function App() {
       } else if (e.altKey && key === 'n') {
         e.preventDefault();
         handleNewWindow();
+      } else if (e.altKey && e.shiftKey && key === 'p') {
+        e.preventDefault();
+        sendToHost({
+          type: 'pageClipStart',
+          tabId: focusedTab.id,
+          mode: 'full',
+          layout: settings.pageClipLayout ?? 'continuous',
+          quality: settings.pageClipQuality ?? 0.9,
+          hideSticky: settings.pageClipHideSticky ?? true,
+          subfolder: settings.pageClipSubfolder ?? 'PageClip',
+          settleMs: settings.pageClipSettleMs ?? 350,
+          title: focusedTab.title,
+          url: focusedTab.url,
+        });
+      } else if (e.altKey && e.shiftKey && key === 'r') {
+        e.preventDefault();
+        sendToHost({
+          type: 'pageClipStart',
+          tabId: focusedTab.id,
+          mode: 'region',
+          layout: settings.pageClipLayout ?? 'continuous',
+          quality: settings.pageClipQuality ?? 0.9,
+          hideSticky: settings.pageClipHideSticky ?? true,
+          subfolder: settings.pageClipSubfolder ?? 'PageClip',
+          settleMs: settings.pageClipSettleMs ?? 350,
+          title: focusedTab.title,
+          url: focusedTab.url,
+        });
       } else if (e.altKey && key === 's') {
         e.preventDefault();
         updateSettings({ sidebarCollapsed: !settings.sidebarCollapsed });
@@ -1627,6 +1680,34 @@ export default function App() {
           break;
         case 'devTools':
           sendToHost({ type: 'openDevTools', tabId: focusedTab.id });
+          break;
+        case 'pageclip_full':
+          sendToHost({
+            type: 'pageClipStart',
+            tabId: focusedTab.id,
+            mode: 'full',
+            layout: settings.pageClipLayout ?? 'continuous',
+            quality: settings.pageClipQuality ?? 0.9,
+            hideSticky: settings.pageClipHideSticky ?? true,
+            subfolder: settings.pageClipSubfolder ?? 'PageClip',
+            settleMs: settings.pageClipSettleMs ?? 350,
+            title: focusedTab.title,
+            url: focusedTab.url,
+          });
+          break;
+        case 'pageclip_region':
+          sendToHost({
+            type: 'pageClipStart',
+            tabId: focusedTab.id,
+            mode: 'region',
+            layout: settings.pageClipLayout ?? 'continuous',
+            quality: settings.pageClipQuality ?? 0.9,
+            hideSticky: settings.pageClipHideSticky ?? true,
+            subfolder: settings.pageClipSubfolder ?? 'PageClip',
+            settleMs: settings.pageClipSettleMs ?? 350,
+            title: focusedTab.title,
+            url: focusedTab.url,
+          });
           break;
         default:
           if (code.startsWith('tab')) {
@@ -1854,8 +1935,8 @@ export default function App() {
           const paneRect = paneEl?.getBoundingClientRect();
           const absX = (paneRect?.left ?? 0) + ev.x;
           const absY = (paneRect?.top ?? 0) + ev.y;
-          const clampedX = Math.max(8, Math.min(absX, window.innerWidth - 248));
-          const clampedY = Math.max(8, Math.min(absY, window.innerHeight - 280));
+          const clampedX = Math.max(8, Math.min(absX, window.innerWidth - 260));
+          const clampedY = Math.max(8, Math.min(absY, window.innerHeight - 360));
           setContextMenu({
             x: clampedX,
             y: clampedY,
@@ -1863,7 +1944,12 @@ export default function App() {
             linkUrl: ev.linkUrl,
             linkText: ev.linkText,
             imgUrl: ev.imgUrl,
+            videoUrl: ev.videoUrl ?? null,
             selection: ev.selection,
+            isEditable: Boolean(ev.isEditable),
+            isFrame: Boolean(ev.isFrame),
+            frameUrl: ev.frameUrl ?? null,
+            pageUrl: ev.pageUrl ?? null,
           });
           break;
         }
@@ -2045,6 +2131,12 @@ export default function App() {
             };
             return exists ? prev.map((d) => (d.id === ev.id ? item : d)) : [item, ...prev];
           });
+          break;
+        case 'pageClipStatus':
+          setPageClipStatus({ busy: ev.busy, kind: ev.kind, text: ev.text });
+          if (ev.kind === 'ok' || ev.kind === 'error') {
+            showToast(ev.text);
+          }
           break;
         case 'chromeImportResult':
           if (ev.bookmarks.length > 0) {
@@ -2434,6 +2526,21 @@ export default function App() {
             onTriggerSampleDownload={() =>
               handleTriggerDownload('volt-symbols-aarch64.tar.zst', 8.4)
             }
+            pageClipStatus={pageClipStatus}
+            onPageClipCapture={(mode) =>
+              sendToHost({
+                type: 'pageClipStart',
+                tabId: focusedTab.id,
+                mode,
+                layout: settings.pageClipLayout ?? 'continuous',
+                quality: settings.pageClipQuality ?? 0.9,
+                hideSticky: settings.pageClipHideSticky ?? true,
+                subfolder: settings.pageClipSubfolder ?? 'PageClip',
+                settleMs: settings.pageClipSettleMs ?? 350,
+                title: focusedTab.title,
+                url: focusedTab.url,
+              })
+            }
             onUpdateSettings={updateSettings}
             onOverlayChange={(open, rect) => {
               setToolbarOverlayOpen(open);
@@ -2800,6 +2907,40 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
+                  const link = contextMenu.linkUrl!;
+                  const id = `tab-${Date.now()}`;
+                  const newTab: BrowserTab = {
+                    id,
+                    workspaceId: currentWindow.activeWorkspace,
+                    title: contextMenu.linkText || link,
+                    url: link,
+                    history: [link],
+                    historyIndex: 0,
+                    suspended: false,
+                    readerMode: false,
+                    memoryMb: 12,
+                    threads: 1,
+                    gpuMb: 2,
+                    pid: 4100 + tabs.length,
+                    blockedTrackers: 0,
+                    lastLoadMs: 0,
+                    faviconKind: 'web',
+                  };
+                  updateActiveWindow((w) => ({
+                    ...w,
+                    tabs: [...w.tabs, newTab],
+                    secondaryTabId: id,
+                    focusedPane: 'secondary',
+                  }));
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Open link in split view
+              </button>
+              <button
+                type="button"
+                onClick={() => {
                   if (isNativeHost()) {
                     sendToHost({ type: 'openNewWindow', incognito: false, url: contextMenu.linkUrl! });
                   } else {
@@ -2886,6 +3027,165 @@ export default function App() {
               >
                 Copy image address
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleNewTab(
+                    `https://lens.google.com/uploadbyurl?url=${encodeURIComponent(contextMenu.imgUrl!)}`,
+                  );
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Search image with Google Lens
+              </button>
+              <div className="my-1 border-t border-zinc-200 dark:border-zinc-700/70" />
+            </>
+          )}
+
+          {contextMenu.videoUrl && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  sendToHost({
+                    type: 'evalInTab',
+                    tabId: contextMenu.tabId,
+                    script: 'const v = window.__kestrelCtxTarget?.closest("video"); if (v) v.loop = !v.loop;',
+                  });
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Loop
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sendToHost({
+                    type: 'evalInTab',
+                    tabId: contextMenu.tabId,
+                    script: 'const v = window.__kestrelCtxTarget?.closest("video"); if (v) v.controls = !v.controls;',
+                  });
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Show all controls
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleNewTab(contextMenu.videoUrl!);
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Open video in new tab
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const vid = contextMenu.videoUrl!;
+                  const filename = vid.split('/').pop()?.split('?')[0] || 'video.mp4';
+                  sendToHost({ type: 'startDownload', url: vid, filename });
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Save video as...
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(contextMenu.videoUrl!);
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Copy video address
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sendToHost({
+                    type: 'evalInTab',
+                    tabId: contextMenu.tabId,
+                    script: 'const v = window.__kestrelCtxTarget?.closest("video"); if (v && document.pictureInPictureEnabled) { if (document.pictureInPictureElement) document.exitPictureInPicture(); else v.requestPictureInPicture().catch(()=>{}); }',
+                  });
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Picture in picture
+              </button>
+              <div className="my-1 border-t border-zinc-200 dark:border-zinc-700/70" />
+            </>
+          )}
+
+          {contextMenu.isEditable && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  sendToHost({ type: 'evalInTab', tabId: contextMenu.tabId, script: 'document.execCommand("undo");' });
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sendToHost({ type: 'evalInTab', tabId: contextMenu.tabId, script: 'document.execCommand("redo");' });
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Redo
+              </button>
+              <div className="my-1 border-t border-zinc-200 dark:border-zinc-700/70" />
+              <button
+                type="button"
+                onClick={() => {
+                  sendToHost({ type: 'evalInTab', tabId: contextMenu.tabId, script: 'document.execCommand("cut");' });
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Cut
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sendToHost({ type: 'evalInTab', tabId: contextMenu.tabId, script: 'document.execCommand("copy");' });
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Copy
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sendToHost({ type: 'evalInTab', tabId: contextMenu.tabId, script: 'document.execCommand("paste");' });
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Paste
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sendToHost({ type: 'evalInTab', tabId: contextMenu.tabId, script: 'document.execCommand("selectAll");' });
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Select all
+              </button>
               <div className="my-1 border-t border-zinc-200 dark:border-zinc-700/70" />
             </>
           )}
@@ -2911,6 +3211,49 @@ export default function App() {
                 className="w-full px-3.5 py-1.5 text-left truncate hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
               >
                 Search for &ldquo;{contextMenu.selection.slice(0, 24)}&rdquo;
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const base = (contextMenu.pageUrl || focusedTab.url).split('#')[0];
+                  const frag = `${base}#:~:text=${encodeURIComponent(contextMenu.selection!)}`;
+                  void navigator.clipboard?.writeText(frag);
+                  showToast('Link to highlight copied');
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Copy link to highlight
+              </button>
+              <div className="my-1 border-t border-zinc-200 dark:border-zinc-700/70" />
+            </>
+          )}
+
+          {contextMenu.isFrame && contextMenu.frameUrl && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  sendToHost({
+                    type: 'evalInTab',
+                    tabId: contextMenu.tabId,
+                    script: 'window.location.reload();',
+                  });
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                Reload frame
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleNewTab(`view-source:${contextMenu.frameUrl}`);
+                  setContextMenu(null);
+                }}
+                className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+              >
+                View frame source
               </button>
               <div className="my-1 border-t border-zinc-200 dark:border-zinc-700/70" />
             </>
@@ -2954,12 +3297,74 @@ export default function App() {
           <button
             type="button"
             onClick={() => {
+              sendToHost({
+                type: 'evalInTab',
+                tabId: contextMenu.tabId,
+                script: 'window.print();',
+              });
+              setContextMenu(null);
+            }}
+            className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+          >
+            Print...
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const targetUrl = contextMenu.pageUrl || focusedTab.url;
+              if (!isInternalUrl(targetUrl)) {
+                const filename = `${(focusedTab.title || 'page').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'page'}.html`;
+                sendToHost({ type: 'startDownload', url: targetUrl, filename });
+              }
+              setContextMenu(null);
+            }}
+            className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+          >
+            Save as...
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              handleToggleReaderMode(contextMenu.tabId);
+              setContextMenu(null);
+            }}
+            className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+          >
+            Open in reading mode
+          </button>
+          <button
+            type="button"
+            onClick={() => {
               handleToggleBookmark();
               setContextMenu(null);
             }}
             className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
           >
             Bookmark this page
+          </button>
+          <div className="my-1 border-t border-zinc-200 dark:border-zinc-700/70" />
+          <button
+            type="button"
+            onClick={() => {
+              const targetUrl = contextMenu.pageUrl || focusedTab.url;
+              if (!isInternalUrl(targetUrl)) {
+                handleNewTab(`view-source:${targetUrl}`);
+              }
+              setContextMenu(null);
+            }}
+            className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+          >
+            View page source
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              sendToHost({ type: 'openDevTools', tabId: contextMenu.tabId });
+              setContextMenu(null);
+            }}
+            className="w-full px-3.5 py-1.5 text-left hover:bg-black/[0.06] dark:hover:bg-white/[0.08] transition-colors"
+          >
+            Inspect
           </button>
         </div>
       )}

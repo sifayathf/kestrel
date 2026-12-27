@@ -181,7 +181,7 @@ export function BookmarkBar({
                   isOpen
                     ? 'bg-black/[0.08] dark:bg-white/[0.14]'
                     : 'hover:bg-black/5 dark:hover:bg-white/10'
-                } ${!customTextColor ? 'text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white' : ''}`}
+                } ${!customTextColor ? 'text-zinc-900 dark:text-zinc-100 hover:text-zinc-950 dark:hover:text-white' : ''}`}
               >
                 <span
                   style={{ transform: `translateY(${verticalOffset}px)` }}
@@ -208,7 +208,7 @@ export function BookmarkBar({
                 isCurrent
                   ? 'bg-black/[0.06] dark:bg-white/[0.10]'
                   : 'hover:bg-black/5 dark:hover:bg-white/10'
-              } ${!customTextColor ? 'text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white' : ''}`}
+              } ${!customTextColor ? 'text-zinc-900 dark:text-zinc-100 hover:text-zinc-950 dark:hover:text-white' : ''}`}
             >
               <span
                 style={{ transform: `translateY(${verticalOffset}px)` }}
@@ -227,7 +227,7 @@ export function BookmarkBar({
             onClick={onToggleBookmark}
             title="Bookmark current page"
             className={`h-[calc(100%-4px)] inline-flex items-center px-2 rounded-full font-normal leading-[1.2] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0 ${
-              !customTextColor ? 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100' : 'opacity-80 hover:opacity-100'
+              !customTextColor ? 'text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white' : 'opacity-95 hover:opacity-100'
             }`}
           >
             <span
@@ -251,7 +251,7 @@ export function BookmarkBar({
           }}
           title="New bookmark folder"
           className={`h-[calc(100%-4px)] inline-flex items-center px-2 rounded-full font-normal leading-[1.2] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0 ${
-            !customTextColor ? 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white' : 'opacity-85 hover:opacity-100'
+            !customTextColor ? 'text-zinc-800 dark:text-zinc-100 hover:text-zinc-950 dark:hover:text-white' : 'opacity-95 hover:opacity-100'
           }`}
         >
           <span
@@ -268,7 +268,7 @@ export function BookmarkBar({
           onClick={() => onNavigate('volt://history')}
           title="Browsing History"
           className={`h-[calc(100%-4px)] inline-flex items-center px-2 rounded-full font-normal leading-[1.2] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0 ${
-            !customTextColor ? 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white' : 'opacity-85 hover:opacity-100'
+            !customTextColor ? 'text-zinc-800 dark:text-zinc-100 hover:text-zinc-950 dark:hover:text-white' : 'opacity-95 hover:opacity-100'
           }`}
         >
           <span
@@ -285,7 +285,7 @@ export function BookmarkBar({
           onClick={onHideBar}
           aria-label="Hide bookmarks bar"
           title="Hide bookmarks bar"
-          className="w-5 h-5 flex items-center justify-center rounded-full text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+          className="w-5 h-5 flex items-center justify-center rounded-full text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
         >
           <X className="w-3 h-3" />
         </button>

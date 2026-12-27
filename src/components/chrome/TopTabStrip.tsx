@@ -112,7 +112,7 @@ function TabWaveCap({
   const strokeStyle = isActive ? 'var(--chrome-tab-active-border)' : 'var(--chrome-tab-border)';
 
   // Current Google Chrome curvature (rounded top + vertical stem + bottom flare) with tight 9px profile
-  if (shape === 'chrome-refresh') {
+  if (shape === 'chrome-refresh' || shape === 'fan-deck-chrome') {
     if (side === 'left') {
       return (
         <svg
@@ -148,6 +148,61 @@ function TabWaveCap({
         preserveAspectRatio="none"
         aria-hidden="true"
         className="w-[9px] h-full shrink-0 block overflow-hidden"
+      >
+        <path
+          d="M 0,0.5 A 6,6 0 0 1 6,6.5 L 6,18 A 4,4 0 0 0 10,22 L 0,22 Z"
+          className="volt-tab-cap volt-tab-cap-right transition-colors duration-100"
+        />
+        {showBorder && (
+          <path
+            d="M 0,0.5 A 6,6 0 0 1 6,6.5 L 6,17.5 A 4,4 0 0 0 10,21.5"
+            fill="none"
+            strokeWidth="1"
+            vectorEffect="non-scaling-stroke"
+            style={{ stroke: strokeStyle }}
+          />
+        )}
+      </svg>
+    );
+  }
+
+  // Fan Deck: active tab stays strictly upright (0° Chrome Refresh shoulders); inactive tabs use smooth curved caps
+  if (shape === 'fan-deck') {
+    if (side === 'left') {
+      return (
+        <svg
+          width="10"
+          height="100%"
+          viewBox="0 0 10 22"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="w-[10px] h-full shrink-0 block overflow-visible -mr-[0.5px]"
+        >
+          <path
+            d="M 0,22 A 4,4 0 0 0 4,18 L 4,6.5 A 6,6 0 0 1 10,0.5 L 10,22 Z"
+            className="volt-tab-cap transition-colors duration-100"
+          />
+          {showBorder && (
+            <path
+              d="M 0,21.5 A 4,4 0 0 0 4,17.5 L 4,6.5 A 6,6 0 0 1 10,0.5"
+              fill="none"
+              strokeWidth="1"
+              vectorEffect="non-scaling-stroke"
+              style={{ stroke: strokeStyle }}
+            />
+          )}
+        </svg>
+      );
+    }
+
+    return (
+      <svg
+        width="10"
+        height="100%"
+        viewBox="0 0 10 22"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className="w-[10px] h-full shrink-0 block overflow-visible -ml-[0.5px]"
       >
         <path
           d="M 0,0.5 A 6,6 0 0 1 6,6.5 L 6,18 A 4,4 0 0 0 10,22 L 0,22 Z"
@@ -338,10 +393,13 @@ export function TopTabStrip({
   const hasWaveCaps =
     settings.tabShape === 'chrome-refresh' ||
     settings.tabShape === 'wave-vertical' ||
-    settings.tabShape === 'wave-slant';
+    settings.tabShape === 'wave-slant' ||
+    settings.tabShape === 'fan-deck' ||
+    settings.tabShape === 'fan-deck-chrome';
 
   const getRoundedTopClass = () => {
     if (settings.tabShape === 'chrome-slim') return 'rounded-t-[4px] px-1.5';
+    if (settings.tabShape === 'fan-deck' || settings.tabShape === 'cascade-deck') return 'px-3';
     return 'rounded-t-[2px] px-1.5';
   };
 
@@ -372,8 +430,14 @@ export function TopTabStrip({
       style={{
         backgroundColor: 'var(--chrome-tray)',
         borderColor: showTopBorder ? 'var(--chrome-border)' : 'transparent',
+        boxShadow:
+          settings.tabShape === 'fan-deck' ||
+          settings.tabShape === 'fan-deck-chrome' ||
+          settings.tabShape === 'cascade-deck'
+            ? 'inset 0 -3px 6px rgba(0, 0, 0, 0.07)'
+            : undefined,
       }}
-      className={`relative h-[24px] shrink-0 flex items-end gap-0 px-1.5 pt-[2px] select-none overflow-hidden ${
+      className={`relative z-[25] h-[24px] shrink-0 flex items-end gap-0 px-1.5 pt-[2px] select-none overflow-hidden ${
         showTopBorder ? 'border-b' : ''
       }`}
     >
@@ -421,15 +485,56 @@ export function TopTabStrip({
             ? Math.min(tabs.length, Math.ceil((scrollMetrics.left + scrollMetrics.width) / EST_TAB_W) + BUFFER)
             : tabs.length;
           const visibleTabs = isVirtualized ? tabs.slice(startIdx, endIdx) : tabs;
+          const activeTabIdx = tabs.findIndex((x) => x.id === activeTabId);
+          const isFanDeck =
+            settings.tabShape === 'fan-deck' ||
+            settings.tabShape === 'fan-deck-chrome' ||
+            settings.tabShape === 'cascade-deck';
+          const isCascade = settings.tabShape === 'cascade-deck';
+          const isFanChrome = settings.tabShape === 'fan-deck-chrome';
+          const stripAvailW = Math.max(240, scrollMetrics.width || window.innerWidth - 180);
+          const estTabW = Math.max(36, Math.min(168, stripAvailW / Math.max(1, tabs.length)));
+          const slantPx = Math.max(0, Math.min(5.0, 0.10 * estTabW));
+          const hideFanTitle = isFanDeck && estTabW < 68;
           return (
             <>
               {isVirtualized && startIdx > 0 && (
                 <div aria-hidden="true" className="shrink-0" style={{ width: `${startIdx * EST_TAB_W}px` }} />
               )}
-              {visibleTabs.map((t) => {
+              {visibleTabs.map((t, localIdx) => {
           const isActive = t.id === activeTabId;
           const isSecondary = t.id === secondaryTabId;
           const isDragOver = dragOverTabId === t.id && draggedTabId !== t.id;
+          const absIdx = startIdx + localIdx;
+          const distFromActive = activeTabIdx !== -1 ? Math.abs(absIdx - activeTabIdx) : 0;
+          const fanDir =
+            isFanDeck && !isActive && activeTabIdx !== -1
+              ? absIdx < activeTabIdx
+                ? -1
+                : 1
+              : 0;
+          // Exact screen-coord geometry (y_top = 0, y_bottom = 21px):
+          // - Fan Deck Chrome: strictly 0.0 slant on ALL tabs (active & non-active).
+          // - Fan Deck: s = min(5.0, 0.10 * tabWidth); top shifts left (-s, `\`) for i < active,
+          //   right (+s, `/`) for i > active, active upright (0).
+          const topDx = isFanChrome
+            ? 0
+            : isCascade
+              ? fanDir * Math.max(0, Math.min(0.10 * estTabW, 4.0 + distFromActive * 0.5))
+              : fanDir * slantPx;
+          const fanSkew = topDx === 0 ? 0 : (Math.atan(-topDx / 21) * 180) / Math.PI;
+          // Outward-to-inward Z-order:
+          // left ascending (0, 1, ..., active-1), right descending (n-1, ..., active+1), active on top.
+          const fanZ = isFanDeck && activeTabIdx !== -1
+            ? isActive
+              ? tabs.length + 10
+              : absIdx < activeTabIdx
+                ? absIdx + 1
+                : tabs.length - absIdx
+            : undefined;
+          const stepDark = isFanDeck && !isActive
+            ? Math.min(0.16, distFromActive * 0.028)
+            : 0;
 
           const stateClass = isActive
             ? 'volt-tab-active'
@@ -450,9 +555,14 @@ export function TopTabStrip({
                 ? '-ml-[5px] first:ml-0'
                 : settings.tabShape === 'wave-vertical'
                   ? '-ml-[4px] first:ml-0'
-                  : settings.tabBorders
-                    ? '-ml-[1px] first:ml-0'
-                    : '';
+                  : settings.tabShape === 'fan-deck' ||
+                      settings.tabShape === 'cascade-deck'
+                    ? '-ml-[12px] first:ml-0'
+                    : settings.tabShape === 'fan-deck-chrome'
+                      ? '-ml-[8px] first:ml-0'
+                    : settings.tabBorders
+                      ? '-ml-[1px] first:ml-0'
+                      : '';
 
           return (
             <div
@@ -510,10 +620,31 @@ export function TopTabStrip({
                     ? ' · Suspended'
                     : ''
               }`}
-              className={`group flex items-stretch min-w-[96px] max-w-[168px] flex-1 basis-0 cursor-pointer overflow-hidden ${overlapClass} ${stateClass} ${
+              style={
+                isFanDeck
+                  ? isActive
+                    ? {
+                        zIndex: fanZ,
+                        filter: 'drop-shadow(0 -1px 3px rgba(0, 0, 0, 0.12))',
+                      }
+                    : {
+                        transform: fanSkew !== 0 ? `skewX(${fanSkew}deg)` : undefined,
+                        transformOrigin: 'bottom center',
+                        zIndex: fanZ,
+                        filter: `brightness(${(1 - stepDark).toFixed(3)}) ${
+                          fanDir < 0
+                            ? 'drop-shadow(-1.5px 0 2px rgba(0, 0, 0, 0.18))'
+                            : 'drop-shadow(1.5px 0 2px rgba(0, 0, 0, 0.18))'
+                        }`,
+                      }
+                  : undefined
+              }
+              className={`group flex items-stretch min-w-[96px] max-w-[168px] flex-1 basis-0 cursor-pointer ${
+                isFanDeck ? 'overflow-visible' : 'overflow-hidden'
+              } ${overlapClass} ${stateClass} ${
                 isActive
-                  ? `relative z-20 h-[22px] ${showTopBorder ? '-mb-[1px]' : ''}`
-                  : 'relative z-10 h-[21px] hover:z-[15]'
+                  ? `relative z-20 h-[22px] ${showTopBorder || isFanDeck ? '-mb-[1px]' : ''}`
+                  : 'relative z-10 h-[21px] hover:z-[25]'
               } ${isDragOver ? 'brightness-110' : ''}`}
             >
               {hasWaveCaps && (
@@ -532,8 +663,12 @@ export function TopTabStrip({
                 className={`volt-tab-fill relative flex-1 min-w-0 flex items-center gap-1.5 transition-colors duration-100 ${
                   hasWaveCaps
                     ? showTabBorder
-                      ? 'border-t pl-1 pr-0.5'
-                      : 'pl-1 pr-0.5'
+                      ? isFanDeck
+                        ? 'border-t pl-1.5 pr-1'
+                        : 'border-t pl-1 pr-0.5'
+                      : isFanDeck
+                        ? 'pl-1.5 pr-1'
+                        : 'pl-1 pr-0.5'
                     : `${getRoundedTopClass()} ${showTabBorder ? 'border-t border-x' : ''}`
                 } ${
                   isActive
@@ -547,6 +682,14 @@ export function TopTabStrip({
                       : `${inactiveTextClass} font-normal`
                 }`}
               >
+                <span
+                  className="flex-1 min-w-0 flex items-center gap-1.5"
+                  style={
+                    isFanDeck && !isActive && fanSkew !== 0
+                      ? { transform: `skewX(${-fanSkew}deg)` }
+                      : undefined
+                  }
+                >
                 <span className="inline-flex items-center justify-center w-3.5 h-3.5 shrink-0">
                   {t.loadingPhase === 'connecting' || t.loadingPhase === 'loading' ? (
                     <svg
@@ -597,6 +740,8 @@ export function TopTabStrip({
                 </span>
                 <span
                   className={`flex-1 px-[3px] py-[1px] text-[11.5px] leading-[1.45] truncate text-left ${
+                    hideFanTitle && !isActive ? 'hidden' : ''
+                  } ${
                     (t.suspended || t.lifecycleState === 'unloaded' || t.lifecycleState === 'suspended') && !isActive
                       ? 'opacity-60 italic'
                       : ''
@@ -625,6 +770,7 @@ export function TopTabStrip({
                 >
                   <X className="w-2.5 h-2.5" />
                 </button>
+                </span>
               </div>
 
               {hasWaveCaps && (

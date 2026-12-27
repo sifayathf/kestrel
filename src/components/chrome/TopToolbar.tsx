@@ -5,6 +5,7 @@ import {
   BookOpen,
   Columns2,
   Download,
+  FileDown,
   Home,
   MoreVertical,
   Palette,
@@ -23,6 +24,7 @@ import { sendToHost, ViewportRect } from '../../lib/kestrelBridge';
 import { BookmarkItem, BrowserSettings, BrowserTab, DownloadItem, HistoryEntry, ShieldLevel } from '../../types/browser';
 import { FaviconIcon } from '../FaviconIcon';
 import { CommandPalette } from './CommandPalette';
+import { PageClipPopover, PageClipStatusState } from './PageClipPopover';
 import { AppearancePopover, BookmarkPopover, DownloadsPopover, ShieldPopover, ZoomPopover } from './Popovers';
 
 interface TopToolbarProps {
@@ -72,6 +74,8 @@ interface TopToolbarProps {
   onToggleFullscreen: () => void;
   onOpenFind: () => void;
   onTriggerSampleDownload: () => void;
+  pageClipStatus?: PageClipStatusState | null;
+  onPageClipCapture?: (mode: 'full' | 'visible' | 'region') => void;
   onUpdateSettings: (patch: Partial<BrowserSettings>) => void;
   onOverlayChange?: (open: boolean, rect: ViewportRect | null) => void;
   focusOmniboxTrigger: number;
@@ -165,6 +169,8 @@ export function TopToolbar({
   onToggleFullscreen,
   onOpenFind,
   onTriggerSampleDownload,
+  pageClipStatus = null,
+  onPageClipCapture,
   onUpdateSettings,
   onOverlayChange,
   focusOmniboxTrigger,
@@ -181,12 +187,14 @@ export function TopToolbar({
   const [showAppearance, setShowAppearance] = useState(false);
   const [showBookmarkPopover, setShowBookmarkPopover] = useState(false);
   const [showZoomPopover, setShowZoomPopover] = useState(false);
+  const [showPageClip, setShowPageClip] = useState(false);
   const [menuRect, setMenuRect] = useState<ViewportRect | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const focusTimerRef = useRef<number | null>(null);
   const blurTimerRef = useRef<number | null>(null);
   const shieldContainerRef = useRef<HTMLDivElement>(null);
   const downloadsContainerRef = useRef<HTMLDivElement>(null);
+  const pageClipContainerRef = useRef<HTMLDivElement>(null);
   const appearanceContainerRef = useRef<HTMLDivElement>(null);
   const bookmarkContainerRef = useRef<HTMLDivElement>(null);
   const zoomContainerRef = useRef<HTMLDivElement>(null);
@@ -290,6 +298,9 @@ export function TopToolbar({
       if (downloadsContainerRef.current && !downloadsContainerRef.current.contains(e.target as Node)) {
         setShowDownloads(false);
       }
+      if (pageClipContainerRef.current && !pageClipContainerRef.current.contains(e.target as Node)) {
+        setShowPageClip(false);
+      }
       if (appearanceContainerRef.current && !appearanceContainerRef.current.contains(e.target as Node)) {
         setShowAppearance(false);
       }
@@ -324,6 +335,7 @@ export function TopToolbar({
     if (closeAllPopoversTrigger === 0) return;
     setShowShield(false);
     setShowDownloads(false);
+    setShowPageClip(false);
     setShowAppearance(false);
     setShowBookmarkPopover(false);
     setShowZoomPopover(false);
@@ -416,7 +428,7 @@ export function TopToolbar({
 
   const hasSuggestions = omniboxFocused && suggestions.length > 0;
   useEffect(() => {
-    const anyOpen = showShield || showDownloads || showAppearance || showBookmarkPopover || showZoomPopover || commandOpen || hasSuggestions;
+    const anyOpen = showShield || showDownloads || showPageClip || showAppearance || showBookmarkPopover || showZoomPopover || commandOpen || hasSuggestions;
     if (!anyOpen) {
       onOverlayChange?.(false, null);
       return;
@@ -431,6 +443,7 @@ export function TopToolbar({
       if (hasSuggestions) targetEl = suggestionsRef.current;
       else if (showShield) targetEl = shieldContainerRef.current?.querySelector(':scope > div:last-child') ?? null;
       else if (showDownloads) targetEl = downloadsContainerRef.current?.querySelector(':scope > div:last-child') ?? null;
+      else if (showPageClip) targetEl = pageClipContainerRef.current?.querySelector(':scope > div:last-child') ?? null;
       else if (showAppearance) targetEl = appearanceContainerRef.current?.querySelector(':scope > div:last-child') ?? null;
       else if (showBookmarkPopover) targetEl = bookmarkContainerRef.current?.querySelector(':scope > div:last-child') ?? null;
       else if (showZoomPopover) targetEl = zoomContainerRef.current?.querySelector(':scope > div:last-child') ?? null;
@@ -442,7 +455,7 @@ export function TopToolbar({
       }
     });
     return () => cancelAnimationFrame(raf);
-  }, [showShield, showDownloads, showAppearance, showBookmarkPopover, showZoomPopover, commandOpen, hasSuggestions, menuRect, onOverlayChange]);
+  }, [showShield, showDownloads, showPageClip, showAppearance, showBookmarkPopover, showZoomPopover, commandOpen, hasSuggestions, menuRect, onOverlayChange]);
 
   const showBottomBorder =
     !settings.showBookmarkBar &&
@@ -824,9 +837,57 @@ export function TopToolbar({
               downloads={downloads}
               onClearCompleted={onClearDownloads}
               onTriggerSampleDownload={onTriggerSampleDownload}
+              onOpenDownload={(path) => sendToHost({ type: 'openDownload', path })}
+              onShowInFolder={(path) => sendToHost({ type: 'showDownloadInFolder', path })}
+              onOpenAllDownloads={() => {
+                setShowDownloads(false);
+                onNavigateUrl('volt://downloads');
+              }}
             />
           )}
         </div>
+
+        {/* PageClip PDF Clipper */}
+        {settings.showPageClipButton !== false && (
+          <div ref={pageClipContainerRef} className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setShowShield(false);
+                setShowDownloads(false);
+                setShowAppearance(false);
+                onCloseCommandPalette();
+                setShowPageClip((prev) => !prev);
+              }}
+              title="PageClip — Clip page to PDF (Alt+Shift+P)"
+              aria-label="PageClip PDF Clipper"
+              className={`p-1.5 rounded-full transition-colors relative ${
+                showPageClip || pageClipStatus?.busy
+                  ? 'bg-indigo-500/15 text-indigo-600 dark:bg-indigo-400/20 dark:text-indigo-400'
+                  : 'text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10'
+              }`}
+            >
+              <FileDown className="w-3.5 h-3.5" />
+              {pageClipStatus?.busy && (
+                <span className="absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse" />
+              )}
+            </button>
+
+            {showPageClip && (
+              <div className="absolute right-0 top-full mt-2 z-50">
+                <PageClipPopover
+                  settings={settings}
+                  status={pageClipStatus}
+                  onUpdateSettings={onUpdateSettings}
+                  onCapture={(mode) => {
+                    if (mode === 'region') setShowPageClip(false);
+                    onPageClipCapture?.(mode);
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Themes, Address Bar Border & Tab Shape Popover */}
         {settings.showThemesButton !== false && (

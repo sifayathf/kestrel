@@ -1,5 +1,7 @@
-import { Check, CheckCircle2, Download, FolderPlus, Shield, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
+import { CheckCircle2, Download, ExternalLink, FolderOpen, FolderPlus, Shield, ShieldAlert, ShieldCheck, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { HybridSelect } from './HybridSelect';
+import { ImageThemeCard } from './ImageThemeCard';
 import {
   ACTIVE_TAB_GRADIENTS,
   COLOR_SCHEMES,
@@ -119,18 +121,24 @@ interface DownloadsPopoverProps {
   downloads: DownloadItem[];
   onClearCompleted: () => void;
   onTriggerSampleDownload: () => void;
+  onOpenDownload?: (path: string) => void;
+  onShowInFolder?: (path: string) => void;
+  onOpenAllDownloads?: () => void;
 }
 
 export function DownloadsPopover({
   downloads,
   onClearCompleted,
   onTriggerSampleDownload,
+  onOpenDownload,
+  onShowInFolder,
+  onOpenAllDownloads,
 }: DownloadsPopoverProps) {
   return (
     <div className="absolute right-0 top-full mt-2 w-80 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#161A22] shadow-xl p-4 z-50">
       <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-200 dark:border-zinc-800 mb-3">
         <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-          Downloads
+          Recent download history
         </span>
         {downloads.length > 0 && (
           <button
@@ -159,26 +167,81 @@ export function DownloadsPopover({
           </button>
         </div>
       ) : (
-        <div className="space-y-2.5 max-h-60 overflow-y-auto">
-          {downloads.map((dl) => (
-            <div
-              key={dl.id}
-              className="p-2.5 rounded-lg bg-zinc-50 dark:bg-[#11141A] border border-zinc-200/80 dark:border-zinc-800/80"
-            >
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="text-xs font-mono font-medium text-zinc-900 dark:text-zinc-100 truncate">
-                  {dl.filename}
-                </span>
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+        <div className="space-y-1.5 max-h-64 overflow-y-auto">
+          {downloads.map((dl) => {
+            const canOpen = dl.completed && Boolean(dl.localPath);
+            return (
+              <div
+                key={dl.id}
+                onClick={() => {
+                  if (canOpen && dl.localPath) {
+                    onOpenDownload?.(dl.localPath);
+                  }
+                }}
+                title={canOpen ? `Open ${dl.filename}` : dl.filename}
+                className={`group p-2.5 rounded-lg bg-zinc-50 dark:bg-[#11141A] border border-zinc-200/80 dark:border-zinc-800/80 transition-colors ${
+                  canOpen
+                    ? 'cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800/70 hover:border-zinc-300 dark:hover:border-zinc-700'
+                    : ''
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                    {dl.filename}
+                  </span>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {canOpen && dl.localPath && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onShowInFolder?.(dl.localPath!);
+                          }}
+                          title="Show in folder"
+                          aria-label="Show in folder"
+                          className="p-1 rounded text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                        >
+                          <FolderOpen className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenDownload?.(dl.localPath!);
+                          }}
+                          title="Open file"
+                          aria-label="Open file"
+                          className="p-1 rounded text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                  </div>
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
+                  <span className="truncate">{dl.source}</span>
+                  <span className="shrink-0 ml-2">
+                    {dl.sizeMb.toFixed(1)} MB · {dl.timestamp}
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 font-mono tabular-nums">
-                <span className="truncate">{dl.source}</span>
-                <span className="shrink-0 ml-2">
-                  {dl.sizeMb.toFixed(1)} MB · {dl.timestamp}
-                </span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
+        </div>
+      )}
+
+      {onOpenAllDownloads && (
+        <div className="mt-3 pt-2.5 border-t border-zinc-200 dark:border-zinc-800">
+          <button
+            type="button"
+            onClick={onOpenAllDownloads}
+            className="w-full flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium text-[#1A73E8] dark:text-[#8AB4F8] hover:bg-[#1A73E8]/10 dark:hover:bg-[#8AB4F8]/10 rounded-lg transition-colors"
+          >
+            <span>Full download history</span>
+          </button>
         </div>
       )}
     </div>
@@ -191,7 +254,16 @@ interface AppearancePopoverProps {
 }
 
 export function AppearancePopover({ settings, onUpdateSettings }: AppearancePopoverProps) {
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
+
   const handleSelectScheme = (id: ColorSchemeId) => {
+    if (id === 'custom-image' && settings.customImageTheme) {
+      onUpdateSettings({
+        colorScheme: 'custom-image',
+        theme: settings.customImageTheme.mode,
+      });
+      return;
+    }
     const scheme = COLOR_SCHEMES.find((s) => s.id === id);
     onUpdateSettings({
       colorScheme: id,
@@ -199,187 +271,134 @@ export function AppearancePopover({ settings, onUpdateSettings }: AppearancePopo
     });
   };
 
+  const inactiveValue =
+    (settings.inactiveTabGradient ?? 'none') !== 'none'
+      ? (settings.inactiveTabGradient as string)
+      : (settings.inactiveTabStyle ?? 'theme') === 'frosted'
+        ? '__frosted__'
+        : '__theme__';
+
+  const handleSelectInactive = (id: string) => {
+    if (id === '__theme__') {
+      onUpdateSettings({ inactiveTabGradient: 'none', inactiveTabStyle: 'theme' });
+    } else if (id === '__frosted__') {
+      onUpdateSettings({ inactiveTabGradient: 'none', inactiveTabStyle: 'frosted' });
+    } else {
+      onUpdateSettings({ inactiveTabGradient: id });
+    }
+  };
+
   return (
-    <div className="absolute right-0 top-full mt-2 w-[360px] max-h-[82vh] overflow-y-auto rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#161A22] shadow-xl p-4 z-50 space-y-4">
-      <div className="pb-2.5 border-b border-zinc-200 dark:border-zinc-800">
+    <div className="absolute right-0 top-full mt-2 w-[352px] rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#161A22] shadow-xl p-4 z-50 space-y-3">
+      <div className="pb-2 border-b border-zinc-200 dark:border-zinc-800">
         <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
           Volt Themes &amp; Tab Geometry
         </div>
         <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Switch Chrome light/dark themes, address bar borders, and tab shapes.
+          Click text for menu, or ▲ / ▼ to cycle options.
         </p>
       </div>
 
-      {/* Color Schemes */}
-      <div>
-        <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-2">
-          Light &amp; Dark Themes
-        </div>
-        <div className="grid grid-cols-2 gap-1.5">
-          {COLOR_SCHEMES.map((scheme) => {
-            const active = settings.colorScheme === scheme.id;
-            return (
-              <button
-                key={scheme.id}
-                type="button"
-                onClick={() => handleSelectScheme(scheme.id)}
-                className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border text-left transition-colors ${
-                  active
-                    ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/10 text-zinc-900 dark:text-zinc-50'
-                    : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#11151C] text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
-                }`}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className="w-3.5 h-3.5 rounded-full border border-zinc-300 dark:border-white/20 shrink-0"
-                    style={{
-                      background: `linear-gradient(135deg, ${scheme.trayHex} 50%, ${scheme.toolbarHex} 50%)`,
-                    }}
-                  />
-                  <span className="text-xs font-medium truncate">{scheme.label}</span>
-                </div>
-                {active && <Check className="w-3 h-3 text-[#1A73E8] dark:text-[#8AB4F8] shrink-0" />}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <div className="space-y-2">
+        <ImageThemeCard
+          settings={settings}
+          onUpdateSettings={onUpdateSettings}
+          compact
+        />
 
-      {/* Address Bar Border Color */}
-      <div>
-        <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-2">
-          Address Bar Border
-        </div>
-        <div className="grid grid-cols-3 gap-1.5">
-          {OMNIBOX_BORDER_PRESETS.map((preset) => {
-            const active = settings.omniboxBorder === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => onUpdateSettings({ omniboxBorder: preset.id as OmniboxBorderId })}
-                className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
-                  active
-                    ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/10 text-zinc-900 dark:text-zinc-50'
-                    : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#11151C] text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
-                }`}
-              >
-                <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: preset.swatchHex }}
-                />
-                <span className="truncate">{preset.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+        <HybridSelect<ColorSchemeId>
+          label="Light & Dark Theme"
+          value={settings.colorScheme}
+          options={[
+            ...(settings.customImageTheme
+              ? [
+                  {
+                    id: 'custom-image' as ColorSchemeId,
+                    label: 'Custom Image',
+                    swatch: `linear-gradient(135deg, ${settings.customImageTheme.trayHex} 50%, ${settings.customImageTheme.accentHex} 50%)`,
+                  },
+                ]
+              : []),
+            ...COLOR_SCHEMES.map((s) => ({
+              id: s.id,
+              label: s.label,
+              swatch: `linear-gradient(135deg, ${s.trayHex} 50%, ${s.toolbarHex} 50%)`,
+            })),
+          ]}
+          open={openMenu === 'scheme'}
+          onToggleOpen={() => setOpenMenu((m) => (m === 'scheme' ? null : 'scheme'))}
+          onClose={() => setOpenMenu(null)}
+          onChange={handleSelectScheme}
+        />
 
-      {/* Active Tab Line & Glow (Independent) */}
-      <div>
-        <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-2">
-          Active Tab Line &amp; Glow
-        </div>
-        <div className="grid grid-cols-3 gap-1.5">
-          <button
-            type="button"
-            onClick={() => onUpdateSettings({ activeTabGlow: 'same' })}
-            className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
-              (settings.activeTabGlow ?? 'same') === 'same'
-                ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/10 text-zinc-900 dark:text-zinc-50'
-                : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#11151C] text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
-            }`}
-          >
-            <span className="truncate">Match Bar</span>
-          </button>
-          {OMNIBOX_BORDER_PRESETS.map((preset) => {
-            const active = settings.activeTabGlow === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => onUpdateSettings({ activeTabGlow: preset.id as ActiveTabGlowId })}
-                className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
-                  active
-                    ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/10 text-zinc-900 dark:text-zinc-50'
-                    : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#11151C] text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
-                }`}
-              >
-                <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: preset.swatchHex }}
-                />
-                <span className="truncate">{preset.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+        <HybridSelect<OmniboxBorderId>
+          label="Address Bar Border"
+          value={settings.omniboxBorder}
+          options={OMNIBOX_BORDER_PRESETS.map((p) => ({
+            id: p.id as OmniboxBorderId,
+            label: p.label,
+            swatch: p.swatchHex,
+          }))}
+          open={openMenu === 'omnibox'}
+          onToggleOpen={() => setOpenMenu((m) => (m === 'omnibox' ? null : 'omnibox'))}
+          onClose={() => setOpenMenu(null)}
+          onChange={(id) => onUpdateSettings({ omniboxBorder: id })}
+        />
 
-      {/* Active Tab Bottom Line Extent */}
-      <div>
-        <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
-          Tab Bar Bottom Accent Line
-        </div>
-        <div className="grid grid-cols-3 gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg">
-          {([
+        <HybridSelect<ActiveTabGlowId>
+          label="Active Tab Line & Glow"
+          value={(settings.activeTabGlow ?? 'same') as ActiveTabGlowId}
+          options={[
+            { id: 'same' as ActiveTabGlowId, label: 'Match Bar' },
+            ...OMNIBOX_BORDER_PRESETS.map((p) => ({
+              id: p.id as ActiveTabGlowId,
+              label: p.label,
+              swatch: p.swatchHex,
+            })),
+          ]}
+          open={openMenu === 'glow'}
+          onToggleOpen={() => setOpenMenu((m) => (m === 'glow' ? null : 'glow'))}
+          onClose={() => setOpenMenu(null)}
+          onChange={(id) => onUpdateSettings({ activeTabGlow: id })}
+        />
+
+        <HybridSelect<TabStripBottomLineMode>
+          label="Tab Bottom Accent"
+          value={(settings.tabStripBottomLine ?? 'tab-only') as TabStripBottomLineMode}
+          options={[
             { id: 'tab-only', label: 'Tab Only' },
             { id: 'full-width', label: 'Full Width' },
             { id: 'none', label: 'None' },
-          ] as { id: TabStripBottomLineMode; label: string }[]).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => onUpdateSettings({ tabStripBottomLine: opt.id })}
-              className={`py-1 px-1.5 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
-                (settings.tabStripBottomLine ?? 'tab-only') === opt.id
-                  ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      </div>
+          ]}
+          open={openMenu === 'bottomLine'}
+          onToggleOpen={() => setOpenMenu((m) => (m === 'bottomLine' ? null : 'bottomLine'))}
+          onClose={() => setOpenMenu(null)}
+          onChange={(id) => onUpdateSettings({ tabStripBottomLine: id })}
+        />
 
-      {/* Active Tab Gradient */}
-      <div>
-        <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-2">
-          Active Tab Gradient
-        </div>
-        <div className="grid grid-cols-3 gap-1.5">
-          {[
-            ...ACTIVE_TAB_GRADIENTS,
+        <HybridSelect<ActiveTabGradientId>
+          label="Active Tab Gradient"
+          value={(settings.activeTabGradient ?? 'none') as ActiveTabGradientId}
+          options={[
+            ...ACTIVE_TAB_GRADIENTS.map((g) => ({
+              id: g.id,
+              label: g.label,
+              swatch: g.bg === 'transparent' ? 'var(--chrome-toolbar)' : g.bg,
+            })),
             {
               id: 'custom' as ActiveTabGradientId,
               label: 'Custom',
-              bg: `linear-gradient(90deg, ${settings.customGradientFrom || '#7c5cff'}, ${settings.customGradientMid || '#b845d6'}, ${settings.customGradientTo || '#ec4899'})`,
+              swatch: `linear-gradient(90deg, ${settings.customGradientFrom || '#7c5cff'}, ${settings.customGradientMid || '#b845d6'}, ${settings.customGradientTo || '#ec4899'})`,
             },
-          ].map((grad) => {
-            const active = (settings.activeTabGradient ?? 'none') === grad.id;
-            return (
-              <button
-                key={grad.id}
-                type="button"
-                onClick={() => onUpdateSettings({ activeTabGradient: grad.id })}
-                className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
-                  active
-                    ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/10 text-zinc-900 dark:text-zinc-50'
-                    : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#11151C] text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
-                }`}
-              >
-                <span
-                  className="w-3 h-3 rounded-full border border-zinc-300 dark:border-white/20 shrink-0"
-                  style={{ background: grad.bg === 'transparent' ? 'var(--chrome-toolbar)' : grad.bg }}
-                />
-                <span className="truncate">{grad.label}</span>
-              </button>
-            );
-          })}
-        </div>
+          ]}
+          open={openMenu === 'activeGrad'}
+          onToggleOpen={() => setOpenMenu((m) => (m === 'activeGrad' ? null : 'activeGrad'))}
+          onClose={() => setOpenMenu(null)}
+          onChange={(id) => onUpdateSettings({ activeTabGradient: id })}
+        />
+
         {(settings.activeTabGradient ?? 'none') === 'custom' && (
-          <div className="flex items-center justify-between gap-2 mt-2 p-2 rounded-lg bg-zinc-50 dark:bg-[#11151C] border border-zinc-200 dark:border-zinc-800">
+          <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-zinc-50 dark:bg-[#11151C] border border-zinc-200 dark:border-zinc-800">
             <label className="flex items-center gap-1 text-[11px] text-zinc-600 dark:text-zinc-300 cursor-pointer">
               <span>Start</span>
               <input
@@ -409,115 +428,66 @@ export function AppearancePopover({ settings, onUpdateSettings }: AppearancePopo
             </label>
           </div>
         )}
-      </div>
 
-      {/* Non-Active Tab Gradient Color */}
-      <div>
-        <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-2">
-          Non-Active Tab Gradient Color
-        </div>
-        <div className="grid grid-cols-3 gap-1.5">
-          <button
-            type="button"
-            onClick={() => onUpdateSettings({ inactiveTabGradient: 'none', inactiveTabStyle: 'theme' })}
-            className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
-              (settings.inactiveTabGradient ?? 'none') === 'none' && (settings.inactiveTabStyle ?? 'theme') === 'theme'
-                ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/10 text-zinc-900 dark:text-zinc-50'
-                : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#11151C] text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
-            }`}
-          >
-            <span className="w-3 h-3 rounded-full border border-zinc-300 dark:border-white/20 shrink-0" style={{ background: 'var(--chrome-tab-inactive)' }} />
-            <span className="truncate">Theme</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onUpdateSettings({ inactiveTabGradient: 'none', inactiveTabStyle: 'frosted' })}
-            className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
-              (settings.inactiveTabGradient ?? 'none') === 'none' && settings.inactiveTabStyle === 'frosted'
-                ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/10 text-zinc-900 dark:text-zinc-50'
-                : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#11151C] text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
-            }`}
-          >
-            <span className="w-3 h-3 rounded-full border border-zinc-300 dark:border-white/20 shrink-0" style={{ background: 'linear-gradient(135deg, rgba(255,255,255,0.85), rgba(203,213,225,0.55))' }} />
-            <span className="truncate">Frosted</span>
-          </button>
-          {INACTIVE_TAB_GRADIENTS.slice(0, 4).map((grad) => (
-            <button
-              key={grad.id}
-              type="button"
-              onClick={() => onUpdateSettings({ inactiveTabGradient: grad.id })}
-              className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
-                settings.inactiveTabGradient === grad.id
-                  ? 'border-[#1A73E8] dark:border-[#8AB4F8] bg-[#1A73E8]/10 dark:bg-[#8AB4F8]/10 text-zinc-900 dark:text-zinc-50'
-                  : 'border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#11151C] text-zinc-600 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
-              }`}
-            >
-              <span className="w-3 h-3 rounded-full border border-zinc-300 dark:border-white/20 shrink-0" style={{ background: grad.bg }} />
-              <span className="truncate">{grad.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
+        <HybridSelect<string>
+          label="Non-Active Tab Color"
+          value={inactiveValue}
+          options={[
+            { id: '__theme__', label: 'Theme', swatch: 'var(--chrome-tab-inactive)' },
+            {
+              id: '__frosted__',
+              label: 'Frosted',
+              swatch: 'linear-gradient(135deg, rgba(255,255,255,0.85), rgba(203,213,225,0.55))',
+            },
+            ...INACTIVE_TAB_GRADIENTS.map((g) => ({
+              id: g.id,
+              label: g.label,
+              swatch: g.bg,
+            })),
+          ]}
+          open={openMenu === 'inactiveGrad'}
+          onToggleOpen={() => setOpenMenu((m) => (m === 'inactiveGrad' ? null : 'inactiveGrad'))}
+          onClose={() => setOpenMenu(null)}
+          onChange={handleSelectInactive}
+        />
 
-      {/* Tab Bar Shapes */}
-      <div>
-        <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
-          Tab Bar Shape
-        </div>
-        <div className="flex flex-wrap gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg">
-          {([
+        <HybridSelect<TabShape>
+          label="Tab Bar Shape"
+          value={settings.tabShape}
+          options={[
             { id: 'chrome-refresh', label: 'Chrome Refresh' },
             { id: 'chrome-slim', label: 'Chrome Slim' },
             { id: 'wave-slant', label: 'Chrome Classic Slant' },
             { id: 'wave-vertical', label: 'Wave Vertical' },
+            { id: 'fan-deck', label: 'Fan Deck' },
+            { id: 'fan-deck-chrome', label: 'Fan Deck Chrome' },
+            { id: 'cascade-deck', label: 'Cascade Deck' },
             { id: 'squared', label: 'Squared' },
-          ] as { id: TabShape; label: string }[]).map((shape) => (
-            <button
-              key={shape.id}
-              type="button"
-              onClick={() => onUpdateSettings({ tabShape: shape.id })}
-              className={`flex-1 min-w-[calc(50%-2px)] py-1 px-2 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
-                settings.tabShape === shape.id
-                  ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-              }`}
-            >
-              {shape.label}
-            </button>
-          ))}
-        </div>
-      </div>
+          ]}
+          open={openMenu === 'tabShape'}
+          onToggleOpen={() => setOpenMenu((m) => (m === 'tabShape' ? null : 'tabShape'))}
+          onClose={() => setOpenMenu(null)}
+          onChange={(id) => onUpdateSettings({ tabShape: id })}
+        />
 
-      {/* Header Top & Bottom Border */}
-      <div>
-        <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
-          Header Top &amp; Bottom Border
-        </div>
-        <div className="grid grid-cols-4 gap-1 p-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg">
-          {([
+        <HybridSelect<ToolbarBorderMode>
+          label="Header Border"
+          value={settings.toolbarBorders}
+          options={[
             { id: 'bottom', label: 'Bottom' },
             { id: 'top', label: 'Top' },
             { id: 'both', label: 'Both' },
             { id: 'none', label: 'None' },
-          ] as { id: ToolbarBorderMode; label: string }[]).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => onUpdateSettings({ toolbarBorders: opt.id })}
-              className={`py-1 px-1.5 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap ${
-                settings.toolbarBorders === opt.id
-                  ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
-                  : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+          ]}
+          open={openMenu === 'toolbarBorder'}
+          onToggleOpen={() => setOpenMenu((m) => (m === 'toolbarBorder' ? null : 'toolbarBorder'))}
+          onClose={() => setOpenMenu(null)}
+          onChange={(id) => onUpdateSettings({ toolbarBorders: id })}
+        />
       </div>
 
       {/* Quick Toggles */}
-      <div className="space-y-2 pt-1 border-t border-zinc-200 dark:border-zinc-800">
+      <div className="space-y-1.5 pt-2 border-t border-zinc-200 dark:border-zinc-800">
         {[
           {
             label: 'Show Bookmarks Bar',

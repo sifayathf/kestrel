@@ -24,9 +24,32 @@ export type ColorSchemeId =
   | 'chrome-sand'
   | 'chrome-sky'
   | 'chrome-peach'
-  | 'chrome-sage';
+  | 'chrome-sage'
+  | 'emerald-deck'
+  | 'emerald-deck-light'
+  | 'custom-image';
 
-export type TabShape = 'chrome-refresh' | 'chrome-slim' | 'wave-vertical' | 'wave-slant' | 'squared';
+export interface CustomImageTheme {
+  sourceName: string;
+  mode: ThemeMode;
+  swatches: string[];
+  accentHex: string;
+  trayHex: string;
+  tabInactiveHex: string;
+  tabInactiveHoverHex: string;
+  tabSecondaryHex: string;
+  toolbarHex: string;
+  omniboxHex: string;
+  omniboxFocusHex: string;
+  borderHex: string;
+  tabBorderHex: string;
+  glowRgba: string;
+  gradientFrom: string;
+  gradientMid: string;
+  gradientTo: string;
+}
+
+export type TabShape = 'chrome-refresh' | 'chrome-slim' | 'wave-vertical' | 'wave-slant' | 'squared' | 'fan-deck' | 'fan-deck-chrome' | 'cascade-deck';
 
 export type OmniboxBorderId = 'theme' | 'chrome-blue' | 'sky' | 'neutral' | 'violet' | 'emerald';
 
@@ -151,6 +174,7 @@ export interface DownloadItem {
   progress: number;
   completed: boolean;
   timestamp: string;
+  localPath?: string;
 }
 
 export interface HistoryEntry {
@@ -205,6 +229,13 @@ export interface BrowserSettings {
   readerWidth: 'narrow' | 'standard' | 'wide';
   startupBehavior?: StartupBehavior;
   performanceMode?: PerformanceMode;
+  showPageClipButton?: boolean;
+  pageClipLayout?: 'continuous' | 'a4';
+  pageClipQuality?: number;
+  pageClipHideSticky?: boolean;
+  pageClipSubfolder?: string;
+  pageClipSettleMs?: number;
+  customImageTheme?: CustomImageTheme;
 }
 
 export interface DispatchArticle {

@@ -26,6 +26,8 @@ use wry::WebViewBuilderExtUnix;
 use wry::WebViewExtWindows;
 
 #[cfg(target_os = "windows")]
+mod pageclip;
+#[cfg(target_os = "windows")]
 mod webview_com;
 
 #[derive(RustEmbed)]
@@ -164,6 +166,24 @@ enum UiCommand {
         #[serde(default)]
         dark: bool,
     },
+    #[serde(rename_all = "camelCase")]
+    PageClipStart {
+        tab_id: String,
+        mode: String,
+        layout: String,
+        quality: f64,
+        hide_sticky: bool,
+        subfolder: String,
+        settle_ms: u64,
+        title: String,
+        url: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    OpenDownload { path: String },
+    #[serde(rename_all = "camelCase")]
+    ShowDownloadInFolder { path: String },
+    #[serde(rename_all = "camelCase")]
+    EvalInTab { tab_id: String, script: String },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -205,7 +225,12 @@ enum HostEvent {
         link_url: Option<String>,
         link_text: Option<String>,
         img_url: Option<String>,
+        video_url: Option<String>,
         selection: Option<String>,
+        is_editable: bool,
+        is_frame: bool,
+        frame_url: Option<String>,
+        page_url: Option<String>,
     },
     #[serde(rename_all = "camelCase")]
     TabLoadingChanged {
@@ -258,12 +283,71 @@ enum HostEvent {
         imported_history: usize,
         error: Option<String>,
     },
+    #[serde(rename_all = "camelCase")]
+    PageClipStatus {
+        tab_id: String,
+        busy: bool,
+        kind: String,
+        text: String,
+        pages: Option<usize>,
+        bytes: Option<usize>,
+        path: Option<String>,
+    },
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Clone, Debug)]
+struct PageClipRect {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+#[cfg(target_os = "windows")]
+struct PageClipSession {
+    tab_id: String,
+    mode: String,
+    layout: String,
+    quality: u8,
+    hide_sticky: bool,
+    subfolder: String,
+    settle_ms: u64,
+    max_slices: usize,
+    title: String,
+    url: String,
+    dpr: f64,
+    rect: PageClipRect,
+    scroll_height: f64,
+    current_y: f64,
+    current_offset: f64,
+    current_h: f64,
+    slice_idx: usize,
+    sticky_hidden: bool,
+    prepared: bool,
+    truncated: bool,
+    slices: Vec<pageclip::PdfSlice>,
 }
 
 enum UserEvent {
     Ui { window_id: WindowId, cmd: UiCommand },
     Host { window_id: Option<WindowId>, event: HostEvent },
     Tick,
+    #[cfg(target_os = "windows")]
+    PageClipAgent { window_id: WindowId, tab_id: String, payload: String },
+    #[cfg(target_os = "windows")]
+    PageClipShot { window_id: WindowId, tab_id: String, result: Result<Vec<u8>, String> },
+    #[cfg(target_os = "windows")]
+    PageClipSliceEncoded { window_id: WindowId, tab_id: String, result: Result<pageclip::PdfSlice, String> },
+    #[cfg(target_os = "windows")]
+    PageClipDone {
+        window_id: WindowId,
+        tab_id: String,
+        title: String,
+        url: String,
+        truncated: bool,
+        result: Result<(PathBuf, String, usize, usize), String>,
+    },
 }
 
 struct ManagedWebView {
@@ -289,6 +373,8 @@ struct BrowserWindowState {
     window: Window,
     chrome_webview: WebView,
     find_overlay: Option<FindOverlayState>,
+    #[cfg(target_os = "windows")]
+    pageclip: Option<PageClipSession>,
     content_webviews: HashMap<String, ManagedWebView>,
     tab_zooms: HashMap<String, f64>,
     pending_scrolls: HashMap<String, (f64, f64)>,
@@ -385,6 +471,8 @@ fn create_browser_window(
         window,
         chrome_webview,
         find_overlay: None,
+        #[cfg(target_os = "windows")]
+        pageclip: None,
         content_webviews: HashMap::new(),
         tab_zooms: HashMap::new(),
         pending_scrolls: HashMap::new(),
@@ -404,20 +492,22 @@ const FIND_OVERLAY_HTML: &str = r#"<!doctype html>
 <meta charset="utf-8" />
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 100%; height: 36px; margin: 0; padding: 0; background: #ffffff; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  body.dark { background: #1e232d; }
+  html, body { width: 100%; height: 100%; margin: 0; padding: 4px 12px 18px 12px; background: transparent !important; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body.dark { background: transparent !important; }
   .box {
-    width: 100%; height: 36px; margin: 0;
+    width: 320px; height: 34px; margin: 0;
     display: flex; align-items: center; gap: 6px; padding: 0 10px;
-    border-radius: 10px;
-    background: #ffffff;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.96);
     border: 1px solid #d4d4d8;
     color: #18181b;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   }
   body.dark .box {
-    background: #1e232d;
+    background: rgba(30, 35, 45, 0.96);
     border-color: #3f3f46;
     color: #f4f4f5;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
   }
   .icon { width: 14px; height: 14px; opacity: 0.55; flex-shrink: 0; }
   input {
@@ -495,10 +585,10 @@ fn position_find_overlay(main_win: &Window, overlay_win: &Window, overlay_wv: &W
         unsafe {
             let _ = ClientToScreen(main_hwnd, &mut client_origin);
         }
-        let x = client_origin.x + ((vp.x + vp.width - 320.0 - 16.0) * scale).round() as i32;
-        let y = client_origin.y + ((safe_vp_y + 8.0) * scale).round() as i32;
-        let w = (320.0 * scale).round() as i32;
-        let h = (36.0 * scale).round() as i32;
+        let x = client_origin.x + ((vp.x + vp.width - 320.0 - 16.0 - 12.0) * scale).round() as i32;
+        let y = client_origin.y + ((safe_vp_y + 8.0 - 4.0) * scale).round() as i32;
+        let w = (344.0 * scale).round() as i32;
+        let h = (56.0 * scale).round() as i32;
         unsafe {
             let _ = SetWindowPos(
                 HWND(overlay_win.hwnd() as *mut _),
@@ -512,17 +602,17 @@ fn position_find_overlay(main_win: &Window, overlay_win: &Window, overlay_wv: &W
         }
         let _ = overlay_wv.set_bounds(Rect {
             position: LogicalPosition::new(0.0, 0.0).into(),
-            size: LogicalSize::new(320.0, 36.0).into(),
+            size: LogicalSize::new(344.0, 56.0).into(),
         });
     }
     #[cfg(not(target_os = "windows"))]
     {
         let _ = overlay_wv;
         if let Ok(inner_pos) = main_win.inner_position() {
-            let x = inner_pos.x + ((vp.x + vp.width - 320.0 - 16.0) * scale).round() as i32;
-            let y = inner_pos.y + ((safe_vp_y + 8.0) * scale).round() as i32;
+            let x = inner_pos.x + ((vp.x + vp.width - 320.0 - 16.0 - 12.0) * scale).round() as i32;
+            let y = inner_pos.y + ((safe_vp_y + 8.0 - 4.0) * scale).round() as i32;
             overlay_win.set_outer_position(tao::dpi::PhysicalPosition::new(x, y));
-            overlay_win.set_inner_size(LogicalSize::new(320.0, 36.0));
+            overlay_win.set_inner_size(LogicalSize::new(344.0, 56.0));
         }
     }
 }
@@ -537,10 +627,11 @@ fn create_find_overlay(
 ) -> Option<FindOverlayState> {
     let mut wb = WindowBuilder::new()
         .with_title("")
-        .with_inner_size(LogicalSize::new(320.0, 36.0))
-        .with_min_inner_size(LogicalSize::new(320.0, 36.0))
-        .with_max_inner_size(LogicalSize::new(320.0, 36.0))
+        .with_inner_size(LogicalSize::new(344.0, 56.0))
+        .with_min_inner_size(LogicalSize::new(344.0, 56.0))
+        .with_max_inner_size(LogicalSize::new(344.0, 56.0))
         .with_decorations(false)
+        .with_transparent(true)
         .with_resizable(false)
         .with_visible(false);
 
@@ -555,13 +646,11 @@ fn create_find_overlay(
     {
         use tao::platform::windows::WindowExtWindows;
         use windows::Win32::Foundation::HWND;
-        use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWINDOWATTRIBUTE};
         use windows::Win32::UI::WindowsAndMessaging::{
             SetWindowLongW, SetWindowPos, GWL_STYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE,
             SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_POPUP,
         };
         let hwnd = HWND(overlay_win.hwnd() as *mut _);
-        let pref: u32 = 2; // DWMWCP_ROUND
         unsafe {
             SetWindowLongW(hwnd, GWL_STYLE, WS_POPUP.0 as i32);
             let _ = SetWindowPos(
@@ -573,17 +662,13 @@ fn create_find_overlay(
                 0,
                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
             );
-            let _ = DwmSetWindowAttribute(
-                hwnd,
-                DWMWINDOWATTRIBUTE(33), // DWMWA_WINDOW_CORNER_PREFERENCE
-                &pref as *const u32 as *const _,
-                std::mem::size_of::<u32>() as u32,
-            );
         }
     }
     let main_win_id = main_win.id();
     let proxy_ipc = proxy.clone();
     let wv = WebViewBuilder::with_web_context(web_context)
+        .with_transparent(true)
+        .with_background_color((0, 0, 0, 0))
         .with_html(FIND_OVERLAY_HTML)
         .with_ipc_handler(move |req| {
             let body = req.body();
@@ -858,6 +943,8 @@ fn build_content_webview(
       return;
     }
     if (e.altKey && !mod) {
+      if (e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:pageclip_full'); return; }
+      if (e.shiftKey && e.key.toLowerCase() === 'r') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:pageclip_region'); return; }
       if (e.key === 'ArrowLeft') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:back'); return; }
       if (e.key === 'ArrowRight') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:forward'); return; }
       if (e.key.toLowerCase() === 'd') { e.preventDefault(); window.ipc && window.ipc.postMessage('kestrel:shortcut:focus_omnibox'); return; }
@@ -948,7 +1035,12 @@ fn build_content_webview(
     const target = e.target && e.target.nodeType === 1 ? e.target : (e.target && e.target.parentElement);
     const link = target && target.closest ? target.closest('a[href]') : null;
     const img = target && target.closest ? target.closest('img[src]') : null;
+    const vid = target && target.closest ? target.closest('video') : null;
+    const tag = target && target.tagName ? target.tagName.toUpperCase() : '';
+    const isEditable = Boolean(target && (tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable));
+    const isFrame = window.top !== window.self;
     const sel = window.getSelection ? window.getSelection().toString().trim() : '';
+    window.__kestrelCtxTarget = target || null;
     e.preventDefault();
     window.ipc && window.ipc.postMessage('kestrel:contextmenu:' + JSON.stringify({
       x: e.clientX,
@@ -956,7 +1048,12 @@ fn build_content_webview(
       linkUrl: link ? link.href : null,
       linkText: link ? (link.innerText || '').trim().slice(0, 80) : null,
       imgUrl: img ? img.src : null,
+      videoUrl: vid ? (vid.currentSrc || vid.src || null) : null,
       selection: sel ? sel.slice(0, 200) : null,
+      isEditable,
+      isFrame,
+      frameUrl: isFrame ? window.location.href : null,
+      pageUrl: window.location.href,
     }));
   }, { capture: true });
   window.__kestrelFindState = { q: '', idx: 0 };
@@ -1130,6 +1227,19 @@ fn build_content_webview(
                         scroll_y: Some(sy),
                     },
                 });
+            } else if let Some(json_str) = msg.strip_prefix("kestrel:pageclip:") {
+                #[cfg(target_os = "windows")]
+                {
+                    let _ = proxy_ipc.send_event(UserEvent::PageClipAgent {
+                        window_id: win_id,
+                        tab_id: tab_id_ipc.clone(),
+                        payload: json_str.to_string(),
+                    });
+                }
+                #[cfg(not(target_os = "windows"))]
+                {
+                    let _ = json_str;
+                }
             } else if let Some(json_str) = msg.strip_prefix("kestrel:contextmenu:") {
                 if let Ok(val) = serde_json::from_str::<serde_json::Value>(json_str) {
                     let _ = proxy_ipc.send_event(UserEvent::Host {
@@ -1141,7 +1251,12 @@ fn build_content_webview(
                             link_url: val.get("linkUrl").and_then(|v| v.as_str()).map(|s| s.to_string()),
                             link_text: val.get("linkText").and_then(|v| v.as_str()).map(|s| s.to_string()),
                             img_url: val.get("imgUrl").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                            video_url: val.get("videoUrl").and_then(|v| v.as_str()).map(|s| s.to_string()),
                             selection: val.get("selection").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                            is_editable: val.get("isEditable").and_then(|v| v.as_bool()).unwrap_or(false),
+                            is_frame: val.get("isFrame").and_then(|v| v.as_bool()).unwrap_or(false),
+                            frame_url: val.get("frameUrl").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                            page_url: val.get("pageUrl").and_then(|v| v.as_str()).map(|s| s.to_string()),
                         },
                     });
                 }
@@ -1614,6 +1729,11 @@ fn main() {
                                 }
                                 HostEvent::TabHistoryChanged { tab_id, url, .. } => {
                                     if let Some(managed) = win_state.content_webviews.get_mut(tab_id) {
+                                        if let Some(u) = url {
+                                            if !u.is_empty() && u != "about:blank" && !u.starts_with("about:") {
+                                                managed.url = u.clone();
+                                            }
+                                        }
                                         if let Some((ref from_url, ts)) = managed.last_back_action {
                                             if ts.elapsed() < Duration::from_millis(700)
                                                 && url.as_deref() == Some(from_url.as_str())
@@ -2107,10 +2227,6 @@ fn main() {
                                         },
                                     );
                                 }
-                                if managed.url != turl {
-                                    let _ = managed.webview.load_url(turl);
-                                    managed.url = turl.to_string();
-                                }
                                 if managed.last_rect != Some(quantized) {
                                     let _ = managed.webview.set_bounds(to_wry_rect(rect));
                                     managed.last_rect = Some(quantized);
@@ -2476,18 +2592,15 @@ fn main() {
                                     );
                                 }
                                 if let Some(ref mut ov) = win_state.find_overlay {
-                                    let was_open_same_tab = ov.visible && ov.tab_id == tab_id;
                                     ov.tab_id = tab_id;
                                     ov.viewport_rect = vp;
                                     ov.visible = true;
                                     position_find_overlay(&win_state.window, &ov.window, &ov.webview, &ov.viewport_rect);
-                                    if !was_open_same_tab {
-                                        ov.window.set_visible(true);
-                                        ov.window.set_focus();
-                                        let _ = ov.webview.evaluate_script(&format!(
-                                            "window.__kestrelOpenFind && window.__kestrelOpenFind({dark});"
-                                        ));
-                                    }
+                                    ov.window.set_visible(true);
+                                    ov.window.set_focus();
+                                    let _ = ov.webview.evaluate_script(&format!(
+                                        "window.__kestrelOpenFind && window.__kestrelOpenFind({dark});"
+                                    ));
                                 }
                             } else if let Some(ref mut ov) = win_state.find_overlay {
                                 ov.visible = false;
@@ -2498,7 +2611,563 @@ fn main() {
                             }
                         }
                     }
+                    UiCommand::PageClipStart {
+                        tab_id,
+                        mode,
+                        layout,
+                        quality,
+                        hide_sticky,
+                        subfolder,
+                        settle_ms,
+                        title,
+                        url,
+                    } => {
+                        #[cfg(target_os = "windows")]
+                        if let Some(win_state) = windows_map.get_mut(&window_id) {
+                            if win_state.pageclip.is_some() {
+                                emit_to_chrome(
+                                    &win_state.chrome_webview,
+                                    &HostEvent::PageClipStatus {
+                                        tab_id,
+                                        busy: true,
+                                        kind: "error".to_string(),
+                                        text: "A capture is already running.".to_string(),
+                                        pages: None,
+                                        bytes: None,
+                                        path: None,
+                                    },
+                                );
+                            } else if let Some(managed) = win_state.content_webviews.get(&tab_id) {
+                                if !managed.visible {
+                                    emit_to_chrome(
+                                        &win_state.chrome_webview,
+                                        &HostEvent::PageClipStatus {
+                                            tab_id,
+                                            busy: false,
+                                            kind: "error".to_string(),
+                                            text: "Switch to the webpage tab first to clip it.".to_string(),
+                                            pages: None,
+                                            bytes: None,
+                                            path: None,
+                                        },
+                                    );
+                                } else {
+                                    let q_u8 = (quality.clamp(0.5, 0.95) * 100.0).round() as u8;
+                                    win_state.pageclip = Some(PageClipSession {
+                                        tab_id: tab_id.clone(),
+                                        mode: mode.clone(),
+                                        layout,
+                                        quality: q_u8,
+                                        hide_sticky,
+                                        subfolder,
+                                        settle_ms: settle_ms.clamp(100, 3000),
+                                        max_slices: 150,
+                                        title: if title.trim().is_empty() { "Page".to_string() } else { title },
+                                        url,
+                                        dpr: 1.0,
+                                        rect: PageClipRect { x: 0.0, y: 0.0, w: 1280.0, h: 720.0 },
+                                        scroll_height: 0.0,
+                                        current_y: 0.0,
+                                        current_offset: 0.0,
+                                        current_h: 0.0,
+                                        slice_idx: 0,
+                                        sticky_hidden: false,
+                                        prepared: false,
+                                        truncated: false,
+                                        slices: Vec::new(),
+                                    });
+                                    let status_msg = if mode == "region" {
+                                        "Drag on the page to select… (Esc cancels)"
+                                    } else {
+                                        "Preparing…"
+                                    };
+                                    emit_to_chrome(
+                                        &win_state.chrome_webview,
+                                        &HostEvent::PageClipStatus {
+                                            tab_id: tab_id.clone(),
+                                            busy: true,
+                                            kind: "info".to_string(),
+                                            text: status_msg.to_string(),
+                                            pages: None,
+                                            bytes: None,
+                                            path: None,
+                                        },
+                                    );
+                                    let fn_name = match mode.as_str() {
+                                        "region" => "selectRegion",
+                                        "visible" => "viewport",
+                                        _ => "prepare",
+                                    };
+                                    if mode == "region" {
+                                        let _ = managed.webview.focus();
+                                    }
+                                    let script = format!(
+                                        "{}\nwindow.__kestrelPageClip && window.__kestrelPageClip.{fn_name}();",
+                                        pageclip::PAGECLIP_AGENT_JS
+                                    );
+                                    let _ = managed.webview.evaluate_script(&script);
+                                }
+                            } else {
+                                emit_to_chrome(
+                                    &win_state.chrome_webview,
+                                    &HostEvent::PageClipStatus {
+                                        tab_id,
+                                        busy: false,
+                                        kind: "error".to_string(),
+                                        text: "Open an external webpage to clip it to PDF.".to_string(),
+                                        pages: None,
+                                        bytes: None,
+                                        path: None,
+                                    },
+                                );
+                            }
+                        }
+                    }
+                    UiCommand::OpenDownload { path } => {
+                        #[cfg(target_os = "windows")]
+                        {
+                            let _ = std::process::Command::new("cmd")
+                                .args(["/C", "start", "", &path])
+                                .spawn();
+                        }
+                        #[cfg(target_os = "linux")]
+                        {
+                            let _ = std::process::Command::new("xdg-open").arg(&path).spawn();
+                        }
+                    }
+                    UiCommand::ShowDownloadInFolder { path } => {
+                        #[cfg(target_os = "windows")]
+                        {
+                            let _ = std::process::Command::new("explorer.exe")
+                                .arg(format!("/select,{path}"))
+                                .spawn();
+                        }
+                        #[cfg(target_os = "linux")]
+                        {
+                            let parent = std::path::Path::new(&path)
+                                .parent()
+                                .map(|p| p.to_string_lossy().to_string())
+                                .unwrap_or_else(|| path.clone());
+                            let _ = std::process::Command::new("xdg-open").arg(parent).spawn();
+                        }
+                    }
+                    UiCommand::EvalInTab { tab_id, script } => {
+                        if let Some(win_state) = windows_map.get(&window_id) {
+                            if let Some(managed) = win_state.content_webviews.get(&tab_id) {
+                                let _ = managed.webview.evaluate_script(&script);
+                            }
+                        }
+                    }
                 },
+                #[cfg(target_os = "windows")]
+                UserEvent::PageClipAgent {
+                    window_id,
+                    tab_id,
+                    payload,
+                } => {
+                if let Some(win_state) = windows_map.get_mut(&window_id) {
+                    let val = serde_json::from_str::<serde_json::Value>(&payload).ok();
+                    let kind = val.as_ref().and_then(|v| v.get("type")).and_then(|v| v.as_str()).unwrap_or("");
+                    let should_finish = match (win_state.pageclip.as_mut(), val.as_ref()) {
+                        (Some(sess), Some(v)) if sess.tab_id == tab_id => {
+                            match kind {
+                                "viewport" | "region" => {
+                                    if v.get("cancelled").and_then(|b| b.as_bool()).unwrap_or(false) {
+                                        win_state.pageclip = None;
+                                        emit_to_chrome(
+                                            &win_state.chrome_webview,
+                                            &HostEvent::PageClipStatus {
+                                                tab_id,
+                                                busy: false,
+                                                kind: "info".to_string(),
+                                                text: "Cancelled.".to_string(),
+                                                pages: None,
+                                                bytes: None,
+                                                path: None,
+                                            },
+                                        );
+                                        false
+                                    } else {
+                                        let r = &v["rect"];
+                                        sess.rect = PageClipRect {
+                                            x: r["x"].as_f64().unwrap_or(0.0),
+                                            y: r["y"].as_f64().unwrap_or(0.0),
+                                            w: r["w"].as_f64().unwrap_or(100.0).max(1.0),
+                                            h: r["h"].as_f64().unwrap_or(100.0).max(1.0),
+                                        };
+                                        sess.dpr = v["dpr"].as_f64().unwrap_or(1.0);
+                                        sess.current_offset = 0.0;
+                                        sess.current_h = sess.rect.h;
+                                        if let Some(managed) = win_state.content_webviews.get(&tab_id) {
+                                            webview_com::capture_preview_jpeg(
+                                                &managed.webview,
+                                                window_id,
+                                                tab_id.clone(),
+                                                proxy.clone(),
+                                            );
+                                        }
+                                        false
+                                    }
+                                }
+                                "prepared" => {
+                                    let r = &v["rect"];
+                                    sess.prepared = true;
+                                    sess.rect = PageClipRect {
+                                        x: r["x"].as_f64().unwrap_or(0.0),
+                                        y: r["y"].as_f64().unwrap_or(0.0),
+                                        w: r["w"].as_f64().unwrap_or(100.0).max(1.0),
+                                        h: r["h"].as_f64().unwrap_or(100.0).max(1.0),
+                                    };
+                                    sess.dpr = v["dpr"].as_f64().unwrap_or(1.0);
+                                    sess.scroll_height = v["scrollHeight"].as_f64().unwrap_or(sess.rect.h);
+                                    sess.current_y = 0.0;
+                                    sess.slice_idx = 0;
+                                    if let Some(managed) = win_state.content_webviews.get(&tab_id) {
+                                        let _ = managed.webview.evaluate_script(&format!(
+                                            "window.__kestrelPageClip && window.__kestrelPageClip.scrollTo(0, {});",
+                                            sess.settle_ms
+                                        ));
+                                    }
+                                    false
+                                }
+                                "scrolled" => {
+                                    let scroll_top = v["scrollTop"].as_f64().unwrap_or(sess.current_y);
+                                    sess.scroll_height = v["scrollHeight"].as_f64().unwrap_or(sess.scroll_height);
+                                    let offset = (sess.current_y - scroll_top).max(0.0);
+                                    let h = (sess.rect.h - offset).min(sess.scroll_height - sess.current_y);
+                                    if h < 1.0 {
+                                        true
+                                    } else {
+                                        sess.current_offset = offset;
+                                        sess.current_h = h;
+                                        if sess.hide_sticky && !sess.sticky_hidden {
+                                            if let Some(managed) = win_state.content_webviews.get(&tab_id) {
+                                                let _ = managed.webview.evaluate_script(
+                                                    "window.__kestrelPageClip && window.__kestrelPageClip.hideFixed();",
+                                                );
+                                            }
+                                        } else if let Some(managed) = win_state.content_webviews.get(&tab_id) {
+                                            webview_com::capture_preview_jpeg(
+                                                &managed.webview,
+                                                window_id,
+                                                tab_id.clone(),
+                                                proxy.clone(),
+                                            );
+                                        }
+                                        false
+                                    }
+                                }
+                                "hidden" => {
+                                    let hidden_count = v.get("hiddenCount").and_then(|n| n.as_u64()).unwrap_or(0);
+                                    eprintln!("[PAGECLIP] hideFixed hid {} overlay element(s) on tab {}", hidden_count, tab_id);
+                                    sess.sticky_hidden = true;
+                                    if let Some(managed) = win_state.content_webviews.get(&tab_id) {
+                                        webview_com::capture_preview_jpeg(
+                                            &managed.webview,
+                                            window_id,
+                                            tab_id.clone(),
+                                            proxy.clone(),
+                                        );
+                                    }
+                                    false
+                                }
+                                _ => false,
+                            }
+                        }
+                        _ => false,
+                    };
+                    if should_finish {
+                        if let Some(sess) = win_state.pageclip.take() {
+                            if sess.prepared {
+                                if let Some(managed) = win_state.content_webviews.get(&sess.tab_id) {
+                                    let _ = managed.webview.evaluate_script(
+                                        "window.__kestrelPageClip && window.__kestrelPageClip.restore();",
+                                    );
+                                }
+                            }
+                            emit_to_chrome(
+                                &win_state.chrome_webview,
+                                &HostEvent::PageClipStatus {
+                                    tab_id: sess.tab_id.clone(),
+                                    busy: true,
+                                    kind: "info".to_string(),
+                                    text: "Building PDF…".to_string(),
+                                    pages: None,
+                                    bytes: None,
+                                    path: None,
+                                },
+                            );
+                            let proxy_done = proxy.clone();
+                            std::thread::spawn(move || {
+                                let res = pageclip::build_pdf(
+                                    &sess.slices,
+                                    &sess.layout,
+                                    &sess.title,
+                                    &sess.url,
+                                )
+                                .and_then(|(bytes, pages)| {
+                                    let len = bytes.len();
+                                    pageclip::save_pdf_to_downloads(&bytes, &sess.title, &sess.subfolder)
+                                        .map(|(path, fname)| (path, fname, pages, len))
+                                });
+                                let _ = proxy_done.send_event(UserEvent::PageClipDone {
+                                    window_id,
+                                    tab_id: sess.tab_id,
+                                    title: sess.title,
+                                    url: sess.url,
+                                    truncated: sess.truncated,
+                                    result: res,
+                                });
+                            });
+                        }
+                    }
+                }
+            }
+            #[cfg(target_os = "windows")]
+            UserEvent::PageClipShot {
+                window_id,
+                tab_id,
+                result,
+            } => {
+                if let Some(win_state) = windows_map.get_mut(&window_id) {
+                    if let Some(sess) = win_state.pageclip.as_ref() {
+                        if sess.tab_id == tab_id {
+                            match result {
+                                Ok(raw_jpeg) => {
+                                    let cx = sess.rect.x;
+                                    let cy = sess.rect.y + sess.current_offset;
+                                    let cw = sess.rect.w;
+                                    let ch = sess.current_h;
+                                    let dpr = sess.dpr;
+                                    let quality = sess.quality;
+                                    let proxy_enc = proxy.clone();
+                                    std::thread::spawn(move || {
+                                        let res = pageclip::crop_and_encode_slice(
+                                            &raw_jpeg, cx, cy, cw, ch, dpr, quality,
+                                        );
+                                        let _ = proxy_enc.send_event(UserEvent::PageClipSliceEncoded {
+                                            window_id,
+                                            tab_id,
+                                            result: res,
+                                        });
+                                    });
+                                }
+                                Err(err) => {
+                                    let sess = win_state.pageclip.take().unwrap();
+                                    if sess.prepared {
+                                        if let Some(managed) = win_state.content_webviews.get(&sess.tab_id) {
+                                            let _ = managed.webview.evaluate_script(
+                                                "window.__kestrelPageClip && window.__kestrelPageClip.restore();",
+                                            );
+                                        }
+                                    }
+                                    emit_to_chrome(
+                                        &win_state.chrome_webview,
+                                        &HostEvent::PageClipStatus {
+                                            tab_id: sess.tab_id,
+                                            busy: false,
+                                            kind: "error".to_string(),
+                                            text: err,
+                                            pages: None,
+                                            bytes: None,
+                                            path: None,
+                                        },
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            #[cfg(target_os = "windows")]
+            UserEvent::PageClipSliceEncoded {
+                window_id,
+                tab_id,
+                result,
+            } => {
+                if let Some(win_state) = windows_map.get_mut(&window_id) {
+                    let mut finish_session = false;
+                    let mut err_msg: Option<String> = None;
+                    if let Some(sess) = win_state.pageclip.as_mut() {
+                        if sess.tab_id == tab_id {
+                            match result {
+                                Ok(slice) => {
+                                    sess.slices.push(slice);
+                                    if sess.mode == "visible" || sess.mode == "region" {
+                                        finish_session = true;
+                                    } else {
+                                        sess.current_y += sess.current_h;
+                                        sess.slice_idx += 1;
+                                        let pct = ((sess.current_y / sess.scroll_height.max(1.0)) * 100.0)
+                                            .round()
+                                            .min(99.0) as u32;
+                                        emit_to_chrome(
+                                            &win_state.chrome_webview,
+                                            &HostEvent::PageClipStatus {
+                                                tab_id: tab_id.clone(),
+                                                busy: true,
+                                                kind: "info".to_string(),
+                                                text: format!("Capturing… {pct}%"),
+                                                pages: None,
+                                                bytes: None,
+                                                path: None,
+                                            },
+                                        );
+                                        if sess.current_y < sess.scroll_height && sess.slice_idx < sess.max_slices {
+                                            if let Some(managed) = win_state.content_webviews.get(&tab_id) {
+                                                let _ = managed.webview.evaluate_script(&format!(
+                                                    "window.__kestrelPageClip && window.__kestrelPageClip.scrollTo({}, {});",
+                                                    sess.current_y, sess.settle_ms
+                                                ));
+                                            }
+                                        } else {
+                                            sess.truncated = sess.slice_idx >= sess.max_slices
+                                                && sess.current_y < sess.scroll_height;
+                                            finish_session = true;
+                                        }
+                                    }
+                                }
+                                Err(e) => {
+                                    err_msg = Some(e);
+                                }
+                            }
+                        }
+                    }
+                    if let Some(err) = err_msg {
+                        if let Some(sess) = win_state.pageclip.take() {
+                            if sess.prepared {
+                                if let Some(managed) = win_state.content_webviews.get(&sess.tab_id) {
+                                    let _ = managed.webview.evaluate_script(
+                                        "window.__kestrelPageClip && window.__kestrelPageClip.restore();",
+                                    );
+                                }
+                            }
+                            emit_to_chrome(
+                                &win_state.chrome_webview,
+                                &HostEvent::PageClipStatus {
+                                    tab_id: sess.tab_id,
+                                    busy: false,
+                                    kind: "error".to_string(),
+                                    text: err,
+                                    pages: None,
+                                    bytes: None,
+                                    path: None,
+                                },
+                            );
+                        }
+                    } else if finish_session {
+                        if let Some(sess) = win_state.pageclip.take() {
+                            if sess.prepared {
+                                if let Some(managed) = win_state.content_webviews.get(&sess.tab_id) {
+                                    let _ = managed.webview.evaluate_script(
+                                        "window.__kestrelPageClip && window.__kestrelPageClip.restore();",
+                                    );
+                                }
+                            }
+                            emit_to_chrome(
+                                &win_state.chrome_webview,
+                                &HostEvent::PageClipStatus {
+                                    tab_id: sess.tab_id.clone(),
+                                    busy: true,
+                                    kind: "info".to_string(),
+                                    text: "Building PDF…".to_string(),
+                                    pages: None,
+                                    bytes: None,
+                                    path: None,
+                                },
+                            );
+                            let proxy_done = proxy.clone();
+                            std::thread::spawn(move || {
+                                let res = pageclip::build_pdf(
+                                    &sess.slices,
+                                    &sess.layout,
+                                    &sess.title,
+                                    &sess.url,
+                                )
+                                .and_then(|(bytes, pages)| {
+                                    let len = bytes.len();
+                                    pageclip::save_pdf_to_downloads(&bytes, &sess.title, &sess.subfolder)
+                                        .map(|(path, fname)| (path, fname, pages, len))
+                                });
+                                let _ = proxy_done.send_event(UserEvent::PageClipDone {
+                                    window_id,
+                                    tab_id: sess.tab_id,
+                                    title: sess.title,
+                                    url: sess.url,
+                                    truncated: sess.truncated,
+                                    result: res,
+                                });
+                            });
+                        }
+                    }
+                }
+            }
+            #[cfg(target_os = "windows")]
+            UserEvent::PageClipDone {
+                window_id,
+                tab_id,
+                title: _,
+                url,
+                truncated,
+                result,
+            } => {
+                if let Some(win_state) = windows_map.get_mut(&window_id) {
+                    match result {
+                        Ok((path, file_name, pages, bytes)) => {
+                            let size_mb = (bytes as f64) / (1024.0 * 1024.0);
+                            let size_str = if bytes > 1_048_576 {
+                                format!("{size_mb:.1} MB")
+                            } else {
+                                format!("{} KB", (bytes / 1024).max(1))
+                            };
+                            let note = if truncated {
+                                " (stopped at the slice limit — page may scroll forever)"
+                            } else {
+                                ""
+                            };
+                            let path_str = path.to_string_lossy().to_string();
+                            emit_to_chrome(
+                                &win_state.chrome_webview,
+                                &HostEvent::DownloadUpdate {
+                                    id: format!("pageclip-{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0)),
+                                    filename: file_name,
+                                    source: url,
+                                    size_mb,
+                                    progress: 100,
+                                    completed: true,
+                                    local_path: Some(path_str.clone()),
+                                },
+                            );
+                            emit_to_chrome(
+                                &win_state.chrome_webview,
+                                &HostEvent::PageClipStatus {
+                                    tab_id,
+                                    busy: false,
+                                    kind: "ok".to_string(),
+                                    text: format!("Saved {pages}-page PDF ({size_str}) to Downloads{note}."),
+                                    pages: Some(pages),
+                                    bytes: Some(bytes),
+                                    path: Some(path_str),
+                                },
+                            );
+                        }
+                        Err(err) => {
+                            emit_to_chrome(
+                                &win_state.chrome_webview,
+                                &HostEvent::PageClipStatus {
+                                    tab_id,
+                                    busy: false,
+                                    kind: "error".to_string(),
+                                    text: err,
+                                    pages: None,
+                                    bytes: None,
+                                    path: None,
+                                },
+                            );
+                        }
+                    }
+                }
+            }
             },
             _ => {}
         }
